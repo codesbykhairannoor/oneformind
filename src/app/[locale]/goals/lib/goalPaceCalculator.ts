@@ -12,7 +12,7 @@ export interface GoalMilestone {
 
 export type GoalType = 'numeric' | 'currency' | 'milestones' | 'habit_frequency' | 'boolean' | string;
 export type GoalPriority = 'vital' | 'important' | 'optional' | string;
-export type GoalStatus = 'active' | 'completed' | 'on_track' | 'at_risk' | 'behind' | 'draft' | string;
+export type GoalStatus = 'active' | 'completed' | 'paused' | 'failed' | 'cancelled' | 'on_track' | 'at_risk' | 'behind' | 'draft' | string;
 export type GoalTimeHorizon = 'weekly' | 'monthly' | 'sprint' | 'quarterly' | 'yearly' | 'lifetime' | string;
 
 export interface GoalItem {
@@ -41,12 +41,15 @@ export interface GoalItem {
     unit?: string;
     currency?: 'IDR' | 'USD' | string;
 
-    // Psychological & WOOP Framework
+    // Psychological & WOOP Framework + Outcome Lifecycle
     core_why?: string;
     obstacle?: string;
     obstacle_plan?: string;
     reward?: string;
     notes?: string;
+    failure_reason?: string;
+    extension_count?: number;
+    original_end_date?: string | null;
 
     // Dates & Visuals
     start_date?: string | null;
@@ -86,7 +89,7 @@ export interface GoalPaceResult {
     daysElapsed: number | null;
     daysLeft: number | null;
     paceRatio: number | null; // Progress % / Time Elapsed %
-    paceStatus: 'ahead' | 'on_track' | 'behind' | 'overdue' | 'completed' | 'no_deadline';
+    paceStatus: 'ahead' | 'on_track' | 'behind' | 'overdue' | 'completed' | 'paused' | 'failed' | 'no_deadline';
     paceLabel: { id: string; en: string };
     paceColor: string;
     runRateNotice: { id: string; en: string } | null;
@@ -172,6 +175,40 @@ export function calculateGoalProgress(goal: GoalItem): number {
  */
 export function calculateGoalPace(goal: GoalItem): GoalPaceResult {
     const progressPercent = calculateGoalProgress(goal);
+
+    if (goal.status === 'failed' || goal.status === 'cancelled') {
+        return {
+            progressPercent,
+            daysTotal: null,
+            daysElapsed: null,
+            daysLeft: null,
+            paceRatio: null,
+            paceStatus: 'failed',
+            paceLabel: { id: 'Belum Tercapai ✖️', en: 'Missed / Failed ✖️' },
+            paceColor: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30',
+            runRateNotice: {
+                id: 'Tidak apa-apa—evaluasi kendalanya, sesuaikan tenggat atau strategi, lalu coba lagi kapan saja.',
+                en: 'Setbacks are feedback. Review what blocked you, adjust the deadline or scope, and retry anytime.'
+            }
+        };
+    }
+
+    if (goal.status === 'paused') {
+        return {
+            progressPercent,
+            daysTotal: null,
+            daysElapsed: null,
+            daysLeft: null,
+            paceRatio: null,
+            paceStatus: 'paused',
+            paceLabel: { id: 'Dijeda ⏸️', en: 'Paused ⏸️' },
+            paceColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
+            runRateNotice: {
+                id: 'Target sedang dijeda sementara. Aktifkan kembali atau perpanjang tenggat saat Anda siap lanjut.',
+                en: 'Goal is temporarily paused. Resume or extend its deadline whenever you are ready.'
+            }
+        };
+    }
 
     if (progressPercent >= 100 || goal.status === 'completed') {
         return {
@@ -347,6 +384,8 @@ export function calculateGlobalGoalStats(goals: GoalItem[]) {
             avgProgress: 0,
             activeCount: 0,
             completedCount: 0,
+            pausedCount: 0,
+            failedCount: 0,
             totalCount: 0,
             northStarGoal: null,
             urgentGoal: null,
@@ -359,8 +398,11 @@ export function calculateGlobalGoalStats(goals: GoalItem[]) {
         };
     }
 
-    const activeGoals = goals.filter(g => g.status !== 'completed');
+    const isInactiveStatus = (s?: string) => s === 'completed' || s === 'paused' || s === 'failed' || s === 'cancelled';
+    const activeGoals = goals.filter(g => !isInactiveStatus(g.status));
     const completedGoals = goals.filter(g => g.status === 'completed');
+    const pausedGoals = goals.filter(g => g.status === 'paused');
+    const failedGoals = goals.filter(g => g.status === 'failed' || g.status === 'cancelled');
 
     let totalProgressSum = 0;
     let totalMilestones = 0;
@@ -373,11 +415,13 @@ export function calculateGlobalGoalStats(goals: GoalItem[]) {
         const p = calculateGoalProgress(g);
         totalProgressSum += p;
 
-        if (g.priority === 'vital') vitalCount++;
+        if (g.priority === 'vital' && !isInactiveStatus(g.status)) vitalCount++;
 
-        const pace = calculateGoalPace(g);
-        if (pace.paceStatus === 'on_track' || pace.paceStatus === 'ahead') onTrackCount++;
-        if (pace.paceStatus === 'behind' || pace.paceStatus === 'overdue') atRiskCount++;
+        if (!isInactiveStatus(g.status)) {
+            const pace = calculateGoalPace(g);
+            if (pace.paceStatus === 'on_track' || pace.paceStatus === 'ahead') onTrackCount++;
+            if (pace.paceStatus === 'behind' || pace.paceStatus === 'overdue') atRiskCount++;
+        }
 
         const ms = g.milestones || [];
         totalMilestones += ms.length;
@@ -410,6 +454,8 @@ export function calculateGlobalGoalStats(goals: GoalItem[]) {
         avgProgress,
         activeCount: activeGoals.length,
         completedCount: completedGoals.length,
+        pausedCount: pausedGoals.length,
+        failedCount: failedGoals.length,
         totalCount: goals.length,
         northStarGoal,
         urgentGoal,

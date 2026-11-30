@@ -2,9 +2,10 @@
 
 import React from 'react';
 import { useLocale } from 'next-intl';
-import { 
-    Plus, CheckCircle2, AlertTriangle, PlayCircle, 
-    Sparkles, Edit3, Trash2, ArrowRight, Zap, Target, FileText
+import {
+    Plus, CheckCircle2, AlertTriangle, PlayCircle,
+    Sparkles, Edit3, Trash2, ArrowRight, Zap, Target, FileText,
+    Clock, PauseCircle, XCircle, RotateCcw
 } from 'lucide-react';
 import { GoalItem, calculateGoalProgress, calculateGoalPace } from '../lib/goalPaceCalculator';
 
@@ -16,6 +17,9 @@ interface GoalKanbanViewProps {
     onQuickIncrement?: (goal: GoalItem, delta: number) => void;
     onCompleteGoal: (goal: GoalItem) => void;
     onMarkAsActive: (goal: GoalItem) => void;
+    onPauseGoal?: (goal: GoalItem) => void;
+    onExtendGoal?: (goal: GoalItem) => void;
+    onFailGoal?: (goal: GoalItem) => void;
     onAddClick: () => void;
 }
 
@@ -27,6 +31,9 @@ export default function GoalKanbanView({
     onQuickIncrement,
     onCompleteGoal,
     onMarkAsActive,
+    onPauseGoal,
+    onExtendGoal,
+    onFailGoal,
     onAddClick
 }: GoalKanbanViewProps) {
     const locale = useLocale();
@@ -71,7 +78,7 @@ export default function GoalKanbanView({
             title: isIndo ? 'Tercapai 🏆' : 'Achieved 🏆',
             icon: CheckCircle2,
             color: 'border-purple-500/40 text-purple-600 dark:text-purple-400 bg-purple-500/5',
-            filter: (g: GoalItem) => g.status === 'completed' || calculateGoalProgress(g) >= 100
+            filter: (g: GoalItem) => g.status === 'completed' || (g.status !== 'failed' && g.status !== 'cancelled' && g.status !== 'paused' && calculateGoalProgress(g) >= 100)
         }
     ];
 
@@ -82,8 +89,8 @@ export default function GoalKanbanView({
                 const ColIcon = col.icon;
 
                 return (
-                    <div 
-                        key={col.id} 
+                    <div
+                        key={col.id}
                         className={`rounded-3xl p-4 border ${col.color} bg-white/70 dark:bg-slate-900/60 backdrop-blur-sm flex flex-col min-h-[500px] shadow-sm`}
                     >
                         {/* Column Header */}
@@ -175,8 +182,8 @@ export default function GoalKanbanView({
                                             </div>
 
                                             <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                                                <div 
-                                                    className="h-full rounded-full transition-all duration-500" 
+                                                <div
+                                                    className="h-full rounded-full transition-all duration-500"
                                                     style={{ width: `${progress}%`, backgroundColor: themeColor }}
                                                 />
                                             </div>
@@ -211,30 +218,62 @@ export default function GoalKanbanView({
                                             </div>
                                         )}
 
-                                        {/* Footer Pace & Complete Button */}
-                                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px]">
+                                        {/* Footer Pace & Outcome Actions */}
+                                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[10px]">
                                             <span className={`px-2 py-0.5 rounded-md font-bold border text-[9px] ${pace.paceColor}`}>
                                                 {isIndo ? pace.paceLabel.id : pace.paceLabel.en}
                                             </span>
 
-                                            {goal.status !== 'completed' ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onCompleteGoal(goal)}
-                                                    className="text-emerald-600 dark:text-emerald-400 hover:underline font-bold flex items-center gap-1"
-                                                >
-                                                    <CheckCircle2 size={12} />
-                                                    <span>{isIndo ? 'Selesai' : 'Done'}</span>
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onMarkAsActive(goal)}
-                                                    className="text-slate-400 hover:underline font-bold"
-                                                >
-                                                    {isIndo ? 'Re-aktifkan' : 'Reactivate'}
-                                                </button>
-                                            )}
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                {goal.status !== 'completed' && onExtendGoal && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onExtendGoal(goal)}
+                                                        className="text-indigo-500 hover:underline font-bold flex items-center gap-0.5"
+                                                        title={isIndo ? 'Perpanjang Tenggat' : 'Extend Deadline'}
+                                                    >
+                                                        <Clock size={11} />
+                                                        <span>{isIndo ? 'Perpanjang' : 'Extend'}</span>
+                                                    </button>
+                                                )}
+                                                {goal.status === 'active' && onFailGoal && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onFailGoal(goal)}
+                                                        className="text-rose-500 hover:text-rose-600 font-bold"
+                                                        title={isIndo ? 'Tandai Belum Tercapai' : 'Mark Missed'}
+                                                    >
+                                                        <XCircle size={12} />
+                                                    </button>
+                                                )}
+                                                {goal.status === 'completed' ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onMarkAsActive(goal)}
+                                                        className="text-slate-400 hover:underline font-bold"
+                                                    >
+                                                        {isIndo ? 'Re-aktifkan' : 'Reactivate'}
+                                                    </button>
+                                                ) : (goal.status === 'failed' || goal.status === 'paused' || goal.status === 'cancelled') ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onMarkAsActive(goal)}
+                                                        className="text-indigo-600 dark:text-indigo-400 hover:underline font-bold flex items-center gap-0.5"
+                                                    >
+                                                        <RotateCcw size={11} />
+                                                        <span>{isIndo ? 'Aktifkan' : 'Resume'}</span>
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onCompleteGoal(goal)}
+                                                        className="text-emerald-600 dark:text-emerald-400 hover:underline font-bold flex items-center gap-1"
+                                                    >
+                                                        <CheckCircle2 size={12} />
+                                                        <span>{isIndo ? 'Selesai' : 'Done'}</span>
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
 
                                     </div>

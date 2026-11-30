@@ -104,6 +104,8 @@ func normalizeStatus(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "completed", "done":
 		return "completed"
+	case "failed", "missed", "abandoned":
+		return "failed"
 	case "paused":
 		return "paused"
 	case "cancelled", "canceled":

@@ -110,7 +110,7 @@ export default function GoalModal({
         return allGoals.filter(g => {
             if (form.id && String(g.id) === String(form.id)) return false;
             if (goal?.id && String(g.id) === String(goal.id)) return false;
-            if (g.status === 'completed') return false;
+            if (g.status === 'completed' || g.status === 'failed' || g.status === 'cancelled') return false;
             const gHorizon = g.time_horizon || 'yearly';
 
             if (curHorizon === 'weekly') {
@@ -510,8 +510,8 @@ export default function GoalModal({
                                     type="button"
                                     onClick={() => setForm(prev => ({ ...prev, is_north_star: !prev.is_north_star }))}
                                     className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold border transition ${form.is_north_star
-                                            ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-600 dark:text-amber-400 shadow-sm'
-                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-amber-950/30'
+                                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-600 dark:text-amber-400 shadow-sm'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-amber-950/30'
                                         }`}
                                 >
                                     <Star size={13} className={form.is_north_star ? 'fill-amber-400 text-amber-500' : ''} />
@@ -563,8 +563,8 @@ export default function GoalModal({
                                                                 setShowIconPicker(false);
                                                             }}
                                                             className={`w-9 h-9 flex items-center justify-center text-xl rounded-xl transition ${(form.icon || '🎯') === ico
-                                                                    ? 'bg-indigo-100 dark:bg-indigo-950 border border-indigo-400 scale-105 shadow-xs'
-                                                                    : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+                                                                ? 'bg-indigo-100 dark:bg-indigo-950 border border-indigo-400 scale-105 shadow-xs'
+                                                                : 'hover:bg-slate-100 dark:hover:bg-slate-800'
                                                                 }`}
                                                         >
                                                             {ico}
@@ -627,8 +627,8 @@ export default function GoalModal({
                                             type="button"
                                             onClick={() => setForm(prev => ({ ...prev, type: tt.id }))}
                                             className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${isSelected
-                                                    ? 'bg-indigo-600 text-white shadow-md'
-                                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/40 dark:hover:bg-slate-800/60'
+                                                ? 'bg-indigo-600 text-white shadow-md'
+                                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/40 dark:hover:bg-slate-800/60'
                                                 }`}
                                         >
                                             <TTIcon size={14} className={isSelected ? 'text-white' : 'text-slate-400'} />
@@ -725,8 +725,8 @@ export default function GoalModal({
                                             value={form.current_value || 0}
                                             onChange={(e) => setForm(prev => ({ ...prev, current_value: Number(e.target.value) }))}
                                             className={`w-full border rounded-xl px-3 py-2 text-xs font-bold font-mono transition ${form.linked_source === 'finance_savings'
-                                                    ? 'bg-emerald-50/60 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-850 text-emerald-700 dark:text-emerald-300 cursor-not-allowed opacity-90'
-                                                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-emerald-600 dark:text-emerald-400'
+                                                ? 'bg-emerald-50/60 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-850 text-emerald-700 dark:text-emerald-300 cursor-not-allowed opacity-90'
+                                                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-emerald-600 dark:text-emerald-400'
                                                 }`}
                                             placeholder="0"
                                         />
@@ -837,8 +837,8 @@ export default function GoalModal({
                                                 type="button"
                                                 onClick={() => setForm(prev => ({ ...prev, time_horizon: th.id }))}
                                                 className={`flex-1 py-2 px-1 rounded-xl text-[10px] font-black tracking-wider transition text-center shrink-0 ${form.time_horizon === th.id
-                                                        ? 'bg-indigo-600 text-white shadow-md'
-                                                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/40 dark:hover:bg-slate-800/60'
+                                                    ? 'bg-indigo-600 text-white shadow-md'
+                                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/40 dark:hover:bg-slate-800/60'
                                                     }`}
                                             >
                                                 {th.label}
@@ -863,8 +863,8 @@ export default function GoalModal({
                                                 type="button"
                                                 onClick={() => setForm(prev => ({ ...prev, priority: p.id }))}
                                                 className={`flex-1 py-2 rounded-xl text-[10px] font-black tracking-wider uppercase transition capitalize ${form.priority === p.id
-                                                        ? 'bg-indigo-600 text-white shadow-md'
-                                                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/40 dark:hover:bg-slate-800/60'
+                                                    ? 'bg-indigo-600 text-white shadow-md'
+                                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/40 dark:hover:bg-slate-800/60'
                                                     }`}
                                             >
                                                 {p.label}
@@ -1082,8 +1082,8 @@ export default function GoalModal({
                                                     <span
                                                         key={cat.name}
                                                         className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl text-xs font-bold border transition ${(form.category || '').toLowerCase() === cat.name.toLowerCase()
-                                                                ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 ring-2 ring-indigo-500/20 shadow-xs'
-                                                                : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-300'
+                                                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 ring-2 ring-indigo-500/20 shadow-xs'
+                                                            : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-300'
                                                             }`}
                                                     >
                                                         <button
@@ -1203,8 +1203,82 @@ export default function GoalModal({
                                             onClose={() => setShowEndPicker(false)}
                                         />
                                     </div>
+                                    {/* Quick Extend / Deadline Adjustment Presets */}
+                                    <div className="flex flex-wrap items-center gap-1 pt-1">
+                                        {[
+                                            { label: isIndo ? '+7 Hari' : '+7 Days', days: 7 },
+                                            { label: isIndo ? '+14 Hari' : '+14 Days', days: 14 },
+                                            { label: isIndo ? '+30 Hari' : '+30 Days', days: 30 },
+                                        ].map((preset) => (
+                                            <button
+                                                key={preset.days}
+                                                type="button"
+                                                onClick={() => {
+                                                    const todayIso = new Date().toISOString().split('T')[0];
+                                                    const baseIso = form.end_date && form.end_date > todayIso ? form.end_date : todayIso;
+                                                    const [y, m, d] = baseIso.split('-').map(Number);
+                                                    const next = new Date(y, (m || 1) - 1, (d || 1) + preset.days);
+                                                    const nextIso = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
+                                                    setForm(prev => ({ ...prev, end_date: nextIso }));
+                                                }}
+                                                className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-slate-200 dark:border-slate-700 transition"
+                                            >
+                                                {preset.label}
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
+
+                            {/* Row 4: Lifecycle Status Selector (shown when editing an existing goal) */}
+                            {goal?.id && (
+                                <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800/60 space-y-2.5">
+                                    <label className="text-[11px] font-black uppercase text-slate-400 dark:text-slate-500 tracking-wider block">
+                                        {isIndo ? 'Status Siklus Target' : 'Goal Lifecycle Status'}
+                                    </label>
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                        {[
+                                            { id: 'active', label: isIndo ? '⚡ Aktif' : '⚡ Active' },
+                                            { id: 'completed', label: isIndo ? '🏆 Tercapai' : '🏆 Completed' },
+                                            { id: 'paused', label: isIndo ? '⏸️ Dijeda' : '⏸️ Paused' },
+                                            { id: 'failed', label: isIndo ? '✖️ Belum Tercapai' : '✖️ Missed' },
+                                        ].map((st) => (
+                                            <button
+                                                key={st.id}
+                                                type="button"
+                                                onClick={() => setForm(prev => ({ ...prev, status: st.id }))}
+                                                className={`py-2 px-2.5 rounded-xl text-[11px] font-black transition border ${(form.status || 'active') === st.id
+                                                        ? st.id === 'failed'
+                                                            ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                                                            : st.id === 'paused'
+                                                                ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                                                                : st.id === 'completed'
+                                                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                                                    : 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                                                    }`}
+                                            >
+                                                {st.label}
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    {(form.status === 'failed' || form.status === 'cancelled') && (
+                                        <div className="space-y-1">
+                                            <label className="text-[10px] font-bold text-rose-600 dark:text-rose-400 block">
+                                                {isIndo ? 'Catatan Evaluasi / Alasan Belum Tercapai (Opsional):' : 'Missed Reason / Reflection (Optional):'}
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={form.failure_reason || ''}
+                                                onChange={(e) => setForm(prev => ({ ...prev, failure_reason: e.target.value }))}
+                                                placeholder={isIndo ? 'Contoh: Target awal terlalu padat, akan diulang kuartal depan' : 'E.g. Initial timeline too tight, will retry next quarter'}
+                                                className="w-full bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-rose-500/20"
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                         </div>
 
@@ -1228,8 +1302,8 @@ export default function GoalModal({
                                         type="button"
                                         onClick={() => setForm(prev => ({ ...prev, type: 'milestones' }))}
                                         className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${form.type === 'milestones'
-                                                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
-                                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                                            ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
+                                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                                             }`}
                                     >
                                         <ListTodo size={15} className={form.type === 'milestones' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'} />
@@ -1245,8 +1319,8 @@ export default function GoalModal({
                                             unit: isIndo ? 'centang' : 'checks'
                                         }))}
                                         className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${form.type === 'habit_frequency'
-                                                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
-                                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                                            ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
+                                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                                             }`}
                                     >
                                         <Sparkles size={15} className={form.type === 'habit_frequency' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'} />
@@ -1321,8 +1395,8 @@ export default function GoalModal({
                                                             unit: isIndo ? 'centang' : 'checks'
                                                         }))}
                                                         className={`px-2.5 py-1 rounded-xl text-[10px] font-bold transition-all border ${Number(form.target_value) === preset.count
-                                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                                                                : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                                                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                                            : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
                                                             }`}
                                                     >
                                                         {preset.label}
@@ -1378,8 +1452,8 @@ export default function GoalModal({
                                                                 });
                                                             }}
                                                             className={`p-3 rounded-2xl text-xs font-bold transition-all flex items-center justify-between gap-2 text-left active:scale-95 border ${isSelected
-                                                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-md ring-2 ring-indigo-400/40'
-                                                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-indigo-50/20'
+                                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-md ring-2 ring-indigo-400/40'
+                                                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-indigo-50/20'
                                                                 }`}
                                                         >
                                                             <div className="flex items-center gap-2.5 min-w-0">

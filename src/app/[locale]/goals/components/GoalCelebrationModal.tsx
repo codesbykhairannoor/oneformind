@@ -45,7 +45,7 @@ export default function GoalCelebrationModal({
     if (!isOpen || !goal) return null;
 
     const linkedHabits: LinkedHabitEngine[] = goal.linked_habits || [];
-    const otherActiveGoals = allGoals.filter(g => String(g.id) !== String(goal.id) && g.status !== 'completed');
+    const otherActiveGoals = allGoals.filter(g => String(g.id) !== String(goal.id) && g.status !== 'completed' && g.status !== 'failed' && g.status !== 'cancelled' && g.status !== 'paused');
 
     const handleGraduate = async (habitId: number | string) => {
         const key = String(habitId);
@@ -84,13 +84,13 @@ export default function GoalCelebrationModal({
     return (
         <ModalPortal>
             <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-                <div 
+                <div
                     className="absolute inset-0 bg-slate-950/70 backdrop-blur-md transition-opacity"
                     onClick={onClose}
                 />
 
                 <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-[3rem] shadow-2xl border border-amber-200/60 dark:border-amber-500/30 p-6 sm:p-8 text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
-                    
+
                     {/* Top Glow & Badge */}
                     <div className="mx-auto w-20 h-20 rounded-3xl bg-gradient-to-tr from-amber-400 to-amber-200 dark:from-amber-600 dark:to-amber-400 p-0.5 shadow-xl shadow-amber-500/30 flex items-center justify-center relative animate-bounce">
                         <div className="w-full h-full bg-white dark:bg-slate-900 rounded-[1.4rem] flex items-center justify-center text-4xl">
@@ -112,8 +112,8 @@ export default function GoalCelebrationModal({
                         </h2>
 
                         <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 leading-relaxed max-w-sm mx-auto">
-                            {isIndo 
-                                ? 'Selamat! Anda telah membuktikan konsistensi dan disiplin diri yang luar biasa untuk mewujudkan target ini.' 
+                            {isIndo
+                                ? 'Selamat! Anda telah membuktikan konsistensi dan disiplin diri yang luar biasa untuk mewujudkan target ini.'
                                 : 'Congratulations! You proved extraordinary discipline and grit to turn this vision into reality.'}
                         </p>
                     </div>
@@ -169,7 +169,7 @@ export default function GoalCelebrationModal({
                                     const isLoading = loadingHabitId === key;
 
                                     return (
-                                        <div 
+                                        <div
                                             key={habit.id}
                                             className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5 transition-all"
                                         >
@@ -193,19 +193,18 @@ export default function GoalCelebrationModal({
 
                                                 {/* Resolved Badge */}
                                                 {currentResolution && (
-                                                    <span className={`text-[10px] font-black px-2.5 py-1 rounded-full flex items-center gap-1 ${
-                                                        currentResolution === 'graduated'
+                                                    <span className={`text-[10px] font-black px-2.5 py-1 rounded-full flex items-center gap-1 ${currentResolution === 'graduated'
                                                             ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
                                                             : currentResolution === 'promoted'
-                                                            ? 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
-                                                            : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
-                                                    }`}>
+                                                                ? 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
+                                                                : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                                                        }`}>
                                                         <Check size={11} strokeWidth={3} />
                                                         {currentResolution === 'graduated'
                                                             ? (isIndo ? 'Lulus ke Hall of Fame' : 'Graduated')
                                                             : currentResolution === 'promoted'
-                                                            ? (isIndo ? 'Lifestyle Habit' : 'Lifestyle')
-                                                            : (isIndo ? 'Dialihkan ke Target Baru' : 'Re-linked')}
+                                                                ? (isIndo ? 'Lifestyle Habit' : 'Lifestyle')
+                                                                : (isIndo ? 'Dialihkan ke Target Baru' : 'Re-linked')}
                                                     </span>
                                                 )}
                                             </div>

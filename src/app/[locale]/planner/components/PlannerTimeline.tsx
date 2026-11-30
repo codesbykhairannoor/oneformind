@@ -131,18 +131,34 @@ export default function PlannerTimeline({
     };
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        // Only pan with left mouse button; touch/pen use native browser touch-pan-y scrolling
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+
+        const container = scrollContainerRef.current;
+        if (!container) return;
+
         const target = e.target as HTMLElement;
+        // Never hijack clicks directly on the scroll container itself (native scrollbar track/thumb)
+        if (target === container) return;
+
+        // Guard against native scrollbar area on browsers that hit-test inner children near the right edge
+        const rect = container.getBoundingClientRect();
+        const zoom = getEffectiveZoom(container);
+        const scrollbarWidth = container.offsetWidth - container.clientWidth;
+        if (scrollbarWidth > 0 && e.clientX >= rect.right - scrollbarWidth * zoom - 2) {
+            return;
+        }
+
         if (isInteractiveElement(target)) return;
 
         // Prevent native text selection or ghost dragging
-        if (e.cancelable && e.pointerType === 'mouse') {
+        if (e.cancelable) {
             e.preventDefault();
         }
 
         setIsDraggingMouse(true);
         startYRef.current = e.clientY;
-        scrollTopRef.current = scrollContainerRef.current?.scrollTop || 0;
+        scrollTopRef.current = container.scrollTop || 0;
         hasDraggedRef.current = false;
     };
 
@@ -205,6 +221,9 @@ export default function PlannerTimeline({
         } catch (e) { }
     };
 
+    const prevDensityRef = useRef<'compact' | 'normal' | null>(null);
+    const prevContextKeyRef = useRef<string | null>(null);
+
     const scrollToCurrentTime = (smooth = true) => {
         if (!scrollContainerRef.current) return;
         const currentH = now.getHours();
@@ -220,8 +239,26 @@ export default function PlannerTimeline({
     };
 
     useEffect(() => {
-        scrollToCurrentTime(false);
-    }, [startHour, density, selectedDate]);
+        const container = scrollContainerRef.current;
+        if (!container) return;
+
+        const contextKey = `${selectedDate}|${startHour}`;
+        const prevDensity = prevDensityRef.current;
+        const prevContext = prevContextKeyRef.current;
+
+        // When user only switches Kompak <-> Standar, keep them at the exact same hour
+        // instead of snapping the timeline back up to current time.
+        if (prevContext === contextKey && prevDensity && prevDensity !== density) {
+            const oldHourHeight = prevDensity === 'compact' ? 52 : 72;
+            const ratio = container.scrollTop / oldHourHeight;
+            container.scrollTop = ratio * hourHeight;
+        } else if (prevContext !== contextKey) {
+            scrollToCurrentTime(false);
+        }
+
+        prevDensityRef.current = density;
+        prevContextKeyRef.current = contextKey;
+    }, [startHour, density, selectedDate, hourHeight]);
 
     const handleDragStart = (e: React.DragEvent, taskId: number) => {
         e.dataTransfer.effectAllowed = 'copyMove';
@@ -850,8 +887,8 @@ export default function PlannerTimeline({
                                 }}
                                 onClick={() => onHabitClick ? onHabitClick(habit) : (onToggleHabit && onToggleHabit(habit.id))}
                                 className={`group absolute rounded-2xl border px-3 py-1.5 shadow-sm cursor-grab active:cursor-grabbing overflow-hidden transition-all hover:shadow-md hover:scale-[1.003] select-none ${habit.completed
-                                        ? 'bg-slate-50/85 dark:bg-slate-900/60 border-slate-200/90 dark:border-slate-800 opacity-60 grayscale filter'
-                                        : 'bg-emerald-50/85 dark:bg-emerald-950/25 border-emerald-300/80 dark:border-emerald-800/60 hover:border-emerald-400 dark:hover:border-emerald-700'
+                                    ? 'bg-slate-50/85 dark:bg-slate-900/60 border-slate-200/90 dark:border-slate-800 opacity-60 grayscale filter'
+                                    : 'bg-emerald-50/85 dark:bg-emerald-950/25 border-emerald-300/80 dark:border-emerald-800/60 hover:border-emerald-400 dark:hover:border-emerald-700'
                                     }`}
                                 style={style}
                                 title={habit.notes ? `🌱 ${habit.name}: ${habit.notes}` : `🌱 Rutinitas Habit: ${habit.name}`}
@@ -916,8 +953,8 @@ export default function PlannerTimeline({
                                 data-timeline-card="true"
                                 onClick={() => onInterviewClick && onInterviewClick(interview)}
                                 className={`group absolute rounded-2xl border px-3 py-1.5 shadow-sm cursor-pointer overflow-hidden transition-all hover:shadow-md hover:scale-[1.003] select-none ${isDone
-                                        ? 'bg-slate-50/85 dark:bg-slate-900/60 border-slate-200/90 dark:border-slate-800 opacity-60 grayscale filter'
-                                        : 'bg-blue-50/90 dark:bg-blue-950/30 border-blue-300/80 dark:border-blue-800/60 hover:border-blue-400 dark:hover:border-blue-700'
+                                    ? 'bg-slate-50/85 dark:bg-slate-900/60 border-slate-200/90 dark:border-slate-800 opacity-60 grayscale filter'
+                                    : 'bg-blue-50/90 dark:bg-blue-950/30 border-blue-300/80 dark:border-blue-800/60 hover:border-blue-400 dark:hover:border-blue-700'
                                     }`}
                                 style={style}
                                 title={`💼 ${interview.company} • ${interview.roundTitle}`}
@@ -976,8 +1013,8 @@ export default function PlannerTimeline({
                                 data-timeline-card="true"
                                 onClick={() => onStudyClick && onStudyClick(study)}
                                 className={`group absolute rounded-2xl border px-3 py-1.5 shadow-sm cursor-pointer overflow-hidden transition-all hover:shadow-md hover:scale-[1.003] select-none ${study.completed
-                                        ? 'bg-slate-50/85 dark:bg-slate-900/60 border-slate-200/90 dark:border-slate-800 opacity-60 grayscale filter'
-                                        : 'bg-purple-50/90 dark:bg-purple-950/30 border-purple-300/80 dark:border-purple-800/60 hover:border-purple-400 dark:hover:border-purple-700'
+                                    ? 'bg-slate-50/85 dark:bg-slate-900/60 border-slate-200/90 dark:border-slate-800 opacity-60 grayscale filter'
+                                    : 'bg-purple-50/90 dark:bg-purple-950/30 border-purple-300/80 dark:border-purple-800/60 hover:border-purple-400 dark:hover:border-purple-700'
                                     }`}
                                 style={style}
                                 title={`📚 ${study.courseName}: ${study.title}`}

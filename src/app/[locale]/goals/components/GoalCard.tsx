@@ -4,19 +4,19 @@ import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import useSWR from 'swr';
 import { useLocale } from 'next-intl';
-import { 
-    Target, Calendar, Award, Trash2, Edit3, 
+import {
+    Target, Calendar, Award, Trash2, Edit3,
     ChevronRight, Zap, CheckCircle2, Sparkles, Star,
-    Heart, DollarSign, Briefcase, GraduationCap, Users, 
-    Plane, Palette, Dumbbell, Music, Code, Camera, BookOpen, 
+    Heart, DollarSign, Briefcase, GraduationCap, Users,
+    Plane, Palette, Dumbbell, Music, Code, Camera, BookOpen,
     Gamepad2, ShieldAlert, Compass, Plus, Minus, Link2, Layers,
-    FileText
+    FileText, Clock, PauseCircle, XCircle, MoreHorizontal, RotateCcw
 } from 'lucide-react';
 import MilestoneItem, { Milestone } from './MilestoneItem';
-import { 
-    GoalItem, 
-    calculateGoalProgress, 
-    calculateGoalPace 
+import {
+    GoalItem,
+    calculateGoalProgress,
+    calculateGoalPace
 } from '../lib/goalPaceCalculator';
 import { useActiveModules } from '@/hooks/useActiveModules';
 
@@ -35,6 +35,9 @@ interface GoalCardProps {
     onDeleteMilestone?: (goal: GoalItem, mId: number | string | null | undefined) => void;
     onCompleteGoal?: (goal: GoalItem) => void;
     onMarkAsActive?: (goal: GoalItem) => void;
+    onPauseGoal?: (goal: GoalItem) => void;
+    onExtendGoal?: (goal: GoalItem) => void;
+    onFailGoal?: (goal: GoalItem) => void;
     onToggleNorthStar?: (goal: GoalItem) => void;
     onQuickIncrement?: (goal: GoalItem, delta: number) => void;
     onToggleHabitToday?: (habitId: number | string, currentDone: boolean) => void;
@@ -53,6 +56,9 @@ export default function GoalCard({
     onDeleteMilestone,
     onCompleteGoal,
     onMarkAsActive,
+    onPauseGoal,
+    onExtendGoal,
+    onFailGoal,
     onToggleNorthStar,
     onQuickIncrement,
     onToggleHabitToday,
@@ -66,6 +72,7 @@ export default function GoalCard({
     const isFinanceActive = isTabActive('finance');
 
     const [showDetails, setShowDetails] = useState(false);
+    const [showStatusMenu, setShowStatusMenu] = useState(false);
 
     const progress = calculateGoalProgress(goal);
     const pace = calculateGoalPace(goal);
@@ -151,7 +158,7 @@ export default function GoalCard({
 
     return (
         <div className="group bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-2xl hover:shadow-indigo-500/10 dark:hover:shadow-indigo-500/5 transition-all duration-500 flex flex-col overflow-hidden h-full">
-            
+
             {/* Vision Banner / Header */}
             <div className="relative h-36 md:h-44 shrink-0 overflow-hidden bg-slate-50 dark:bg-slate-950">
                 {goal.cover_image_url ? (
@@ -176,11 +183,10 @@ export default function GoalCard({
                     <button
                         type="button"
                         onClick={() => onToggleNorthStar?.(goal)}
-                        className={`p-2 rounded-full backdrop-blur-md border transition-all duration-300 ${
-                            goal.is_north_star 
-                                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg shadow-amber-500/30 scale-105' 
+                        className={`p-2 rounded-full backdrop-blur-md border transition-all duration-300 ${goal.is_north_star
+                                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg shadow-amber-500/30 scale-105'
                                 : 'bg-black/30 text-white/70 border-white/20 hover:text-amber-300 hover:bg-black/50'
-                        }`}
+                            }`}
                         title={goal.is_north_star ? (isIndo ? 'Visi Utama (North Star)' : 'North Star Goal') : (isIndo ? 'Jadikan Visi Utama' : 'Set as North Star')}
                     >
                         <Star className={`w-3.5 h-3.5 ${goal.is_north_star ? 'fill-current' : ''}`} />
@@ -189,16 +195,15 @@ export default function GoalCard({
 
                 {/* Notes, Edit & Delete Actions in Top Right */}
                 <div className="absolute top-4 right-4 flex gap-1.5 z-20">
-                    <button 
+                    <button
                         type="button"
-                        onClick={() => !isSavingOrTemp && onOpenNotes?.(goal)} 
-                        className={`w-8 h-8 rounded-full border text-white flex items-center justify-center transition-all shadow-md relative ${
-                            isSavingOrTemp 
-                                ? 'bg-white/10 cursor-not-allowed opacity-50' 
-                                : goal.notes 
-                                    ? 'bg-indigo-600 border-indigo-400 text-white shadow-indigo-500/30' 
+                        onClick={() => !isSavingOrTemp && onOpenNotes?.(goal)}
+                        className={`w-8 h-8 rounded-full border text-white flex items-center justify-center transition-all shadow-md relative ${isSavingOrTemp
+                                ? 'bg-white/10 cursor-not-allowed opacity-50'
+                                : goal.notes
+                                    ? 'bg-indigo-600 border-indigo-400 text-white shadow-indigo-500/30'
                                     : 'bg-black/40 border-white/20 hover:bg-white hover:text-indigo-600'
-                        }`}
+                            }`}
                         title={isIndo ? "Catatan & Refleksi Target" : "Goal Notes & Reflection"}
                     >
                         <FileText className="w-3.5 h-3.5" />
@@ -206,26 +211,24 @@ export default function GoalCard({
                             <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 border border-white" />
                         )}
                     </button>
-                    <button 
+                    <button
                         type="button"
-                        onClick={() => !isSavingOrTemp && onEdit?.(goal)} 
-                        className={`w-8 h-8 rounded-full border text-white flex items-center justify-center transition-all shadow-md ${
-                            isSavingOrTemp 
-                                ? 'bg-white/10 cursor-not-allowed opacity-50' 
+                        onClick={() => !isSavingOrTemp && onEdit?.(goal)}
+                        className={`w-8 h-8 rounded-full border text-white flex items-center justify-center transition-all shadow-md ${isSavingOrTemp
+                                ? 'bg-white/10 cursor-not-allowed opacity-50'
                                 : 'bg-black/40 border-white/20 hover:bg-white hover:text-indigo-600'
-                        }`}
+                            }`}
                         title={isIndo ? "Edit Target" : "Edit Goal"}
                     >
                         <Edit3 className="w-3.5 h-3.5" />
                     </button>
-                    <button 
+                    <button
                         type="button"
-                        onClick={() => !isSavingOrTemp && onDelete?.(goal.id)} 
-                        className={`w-8 h-8 rounded-full border text-white flex items-center justify-center transition-all shadow-md ${
-                            isSavingOrTemp 
-                                ? 'bg-white/10 cursor-not-allowed opacity-50' 
+                        onClick={() => !isSavingOrTemp && onDelete?.(goal.id)}
+                        className={`w-8 h-8 rounded-full border text-white flex items-center justify-center transition-all shadow-md ${isSavingOrTemp
+                                ? 'bg-white/10 cursor-not-allowed opacity-50'
                                 : 'bg-black/40 border-white/20 hover:bg-rose-500 hover:text-white'
-                        }`}
+                            }`}
                         title={isIndo ? "Hapus Target" : "Delete Goal"}
                     >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -235,9 +238,8 @@ export default function GoalCard({
                 {/* Header Content Overlay */}
                 <div className="absolute inset-x-5 bottom-3 flex flex-col z-10">
                     <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
-                        <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border transition-colors ${
-                            goal.cover_image_url ? 'bg-white/10 text-white border-white/20' : priorityLabel.class
-                        }`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border transition-colors ${goal.cover_image_url ? 'bg-white/10 text-white border-white/20' : priorityLabel.class
+                            }`}>
                             {priorityLabel.text}
                         </span>
 
@@ -273,9 +275,8 @@ export default function GoalCard({
                         ) : null}
                     </div>
 
-                    <h3 className={`text-lg sm:text-xl font-black truncate drop-shadow-sm transition-colors flex items-center gap-1.5 ${
-                        goal.cover_image_url ? 'text-white' : 'text-slate-800 dark:text-white'
-                    }`}>
+                    <h3 className={`text-lg sm:text-xl font-black truncate drop-shadow-sm transition-colors flex items-center gap-1.5 ${goal.cover_image_url ? 'text-white' : 'text-slate-800 dark:text-white'
+                        }`}>
                         {goal.icon && <span className="shrink-0">{goal.icon}</span>}
                         <span className="truncate">{goal.title}</span>
                     </h3>
@@ -284,7 +285,7 @@ export default function GoalCard({
 
             {/* Card Body */}
             <div className="p-5 sm:p-6 flex flex-col flex-1 space-y-4">
-                
+
                 {/* Parent Goal Hierarchy Link */}
                 {goal.parent_goal_title && (
                     <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/50 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
@@ -294,7 +295,7 @@ export default function GoalCard({
                         </span>
                     </div>
                 )}
-                
+
                 {/* 1. Progress Header & Mark Done */}
                 <div className="flex items-center justify-between">
                     <div className="space-y-0.5">
@@ -311,19 +312,9 @@ export default function GoalCard({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        {goal.status !== 'completed' ? (
-                            <button 
-                                type="button"
-                                onClick={() => !isSavingOrTemp && onCompleteGoal?.(goal)}
-                                disabled={isSavingOrTemp}
-                                className="px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-500 hover:text-white text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-widest transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
-                            >
-                                <CheckCircle2 className="w-3.5 h-3.5 stroke-[3]" />
-                                <span>{isIndo ? 'Selesai' : 'Complete'}</span>
-                            </button>
-                        ) : (
-                            <button 
+                    <div className="flex items-center gap-1.5 relative">
+                        {goal.status === 'completed' ? (
+                            <button
                                 type="button"
                                 onClick={() => !isSavingOrTemp && onMarkAsActive?.(goal)}
                                 disabled={isSavingOrTemp}
@@ -332,23 +323,156 @@ export default function GoalCard({
                                 <Zap className="w-3 h-3 stroke-[3]" />
                                 <span>{isIndo ? 'Aktifkan' : 'Active'}</span>
                             </button>
+                        ) : (goal.status === 'failed' || goal.status === 'cancelled') ? (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => !isSavingOrTemp && (onExtendGoal ? onExtendGoal(goal) : onMarkAsActive?.(goal))}
+                                    disabled={isSavingOrTemp}
+                                    className="px-3 py-1.5 rounded-xl border border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 text-[10px] font-black uppercase tracking-widest transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                                >
+                                    <RotateCcw className="w-3 h-3 stroke-[3]" />
+                                    <span>{isIndo ? 'Coba Lagi' : 'Retry'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => !isSavingOrTemp && onCompleteGoal?.(goal)}
+                                    disabled={isSavingOrTemp}
+                                    className="p-1.5 rounded-xl border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-500 hover:text-white text-emerald-600 dark:text-emerald-400 transition-all disabled:opacity-50 shadow-sm"
+                                    title={isIndo ? 'Tandai Selesai' : 'Mark Complete'}
+                                >
+                                    <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
+                                </button>
+                            </>
+                        ) : goal.status === 'paused' ? (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => !isSavingOrTemp && onMarkAsActive?.(goal)}
+                                    disabled={isSavingOrTemp}
+                                    className="px-3 py-1.5 rounded-xl border border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 text-[10px] font-black uppercase tracking-widest transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                                >
+                                    <Zap className="w-3 h-3 stroke-[3]" />
+                                    <span>{isIndo ? 'Lanjutkan' : 'Resume'}</span>
+                                </button>
+                            </>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => !isSavingOrTemp && onCompleteGoal?.(goal)}
+                                disabled={isSavingOrTemp}
+                                className="px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-500 hover:text-white text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-widest transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                            >
+                                <CheckCircle2 className="w-3.5 h-3.5 stroke-[3]" />
+                                <span>{isIndo ? 'Selesai' : 'Complete'}</span>
+                            </button>
+                        )}
+
+                        {goal.status !== 'completed' && (onExtendGoal || onPauseGoal || onFailGoal) && (
+                            <div className="relative">
+                                <button
+                                    type="button"
+                                    disabled={isSavingOrTemp}
+                                    onClick={() => setShowStatusMenu(!showStatusMenu)}
+                                    className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 transition-all disabled:opacity-50 shadow-sm"
+                                    title={isIndo ? 'Opsi target (Perpanjang, Jeda, Belum Tercapai)' : 'Goal options (Extend, Pause, Missed)'}
+                                    aria-label={isIndo ? 'Opsi status target' : 'Goal status options'}
+                                >
+                                    <MoreHorizontal className="w-3.5 h-3.5" />
+                                </button>
+
+                                {showStatusMenu && (
+                                    <>
+                                        <div className="fixed inset-0 z-30" onClick={() => setShowStatusMenu(false)} />
+                                        <div className="absolute right-0 top-full mt-1.5 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-1.5 z-40 animate-in fade-in zoom-in-95 duration-150 space-y-0.5">
+                                            {onExtendGoal && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setShowStatusMenu(false); onExtendGoal(goal); }}
+                                                    className="w-full px-3 py-2 rounded-xl text-left text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center gap-2 transition"
+                                                >
+                                                    <Clock size={13} />
+                                                    <span>{isIndo ? 'Perpanjang Tenggat' : 'Extend Deadline'}</span>
+                                                </button>
+                                            )}
+                                            {goal.status !== 'paused' && onPauseGoal && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setShowStatusMenu(false); onPauseGoal(goal); }}
+                                                    className="w-full px-3 py-2 rounded-xl text-left text-xs font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 flex items-center gap-2 transition"
+                                                >
+                                                    <PauseCircle size={13} />
+                                                    <span>{isIndo ? 'Jeda Sementara' : 'Pause Goal'}</span>
+                                                </button>
+                                            )}
+                                            {goal.status !== 'failed' && goal.status !== 'cancelled' && onFailGoal && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setShowStatusMenu(false); onFailGoal(goal); }}
+                                                    className="w-full px-3 py-2 rounded-xl text-left text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-2 transition"
+                                                >
+                                                    <XCircle size={13} />
+                                                    <span>{isIndo ? 'Tandai Belum Tercapai' : 'Mark as Missed'}</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
+                            </div>
                         )}
                     </div>
                 </div>
 
                 {/* 2. Progress Bar */}
                 <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden p-0.5">
-                    <div 
+                    <div
                         className="h-full rounded-full transition-all duration-1000 ease-out shadow-[0_0_10px_rgba(99,102,241,0.2)]"
                         style={{ width: `${progress}%`, backgroundColor: themeColor }}
                     />
                 </div>
 
+                {/* Failure / Post-Mortem Reflection Box */}
+                {(goal.status === 'failed' || goal.status === 'cancelled') && goal.failure_reason && (
+                    <div className="p-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-800/40 text-[11px] text-rose-800 dark:text-rose-300 leading-snug">
+                        <span className="font-black uppercase text-[9px] tracking-wider block mb-0.5">
+                            {isIndo ? 'Evaluasi / Kendala:' : 'Reflection / Blocker:'}
+                        </span>
+                        <span className="italic">"{goal.failure_reason}"</span>
+                    </div>
+                )}
+
                 {/* 3. Run-Rate Notice (Pace Velocity Guidance) */}
                 {pace.runRateNotice && goal.status !== 'completed' && (
-                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 leading-snug">
-                        💡 {isIndo ? pace.runRateNotice.id : pace.runRateNotice.en}
-                    </p>
+                    <div className={`text-[11px] font-medium p-2.5 rounded-xl border leading-snug flex flex-col gap-2 ${pace.paceStatus === 'overdue'
+                            ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200/70 dark:border-rose-900/50 text-rose-700 dark:text-rose-300'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                        }`}>
+                        <p>💡 {isIndo ? pace.runRateNotice.id : pace.runRateNotice.en}</p>
+                        {pace.paceStatus === 'overdue' && (onExtendGoal || onFailGoal) && (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                                {onExtendGoal && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onExtendGoal(goal)}
+                                        className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black flex items-center gap-1 transition shadow-xs"
+                                    >
+                                        <Clock size={11} />
+                                        <span>{isIndo ? 'Perpanjang Tenggat' : 'Extend Deadline'}</span>
+                                    </button>
+                                )}
+                                {onFailGoal && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onFailGoal(goal)}
+                                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-600 dark:text-rose-400 text-[10px] font-bold flex items-center gap-1 transition"
+                                    >
+                                        <XCircle size={11} />
+                                        <span>{isIndo ? 'Tandai Gagal' : 'Mark Missed'}</span>
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 )}
 
                 {/* 3b. Interactive Habit Engine Steps (Leading Measures) */}
@@ -359,7 +483,7 @@ export default function GoalCard({
                                 <Sparkles size={12} className="text-indigo-500" />
                                 <span>{isIndo ? 'Rutinitas Pelaksana (Habit Steps)' : 'Habit Routine Steps'}</span>
                             </h4>
-                            <Link 
+                            <Link
                                 href={`/${locale}/habits`}
                                 className="text-[9px] font-bold text-slate-400 hover:text-indigo-500 transition flex items-center gap-0.5"
                             >
@@ -371,7 +495,7 @@ export default function GoalCard({
                         {hasLinkedHabits ? (
                             <div className="space-y-2">
                                 {goal.linked_habits!.map(h => (
-                                    <div 
+                                    <div
                                         key={h.id}
                                         className="p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 transition-all hover:border-indigo-300 dark:hover:border-indigo-700/60 shadow-xs"
                                     >
@@ -397,7 +521,7 @@ export default function GoalCard({
                                                 </div>
                                                 <div className="flex items-center gap-2 mt-1">
                                                     <div className="h-1.5 flex-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                                                        <div 
+                                                        <div
                                                             className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-500"
                                                             style={{ width: `${Math.min(100, h.consistencyPercent || 0)}%` }}
                                                         />
@@ -414,11 +538,10 @@ export default function GoalCard({
                                             type="button"
                                             onClick={() => !isSavingOrTemp && onToggleHabitToday?.(h.id, Boolean(h.completedToday))}
                                             disabled={isSavingOrTemp}
-                                            className={`px-3 py-1.5 rounded-xl text-[10px] font-black tracking-wide transition-all active:scale-95 flex items-center gap-1.5 shrink-0 shadow-xs border ${
-                                                h.completedToday
+                                            className={`px-3 py-1.5 rounded-xl text-[10px] font-black tracking-wide transition-all active:scale-95 flex items-center gap-1.5 shrink-0 shadow-xs border ${h.completedToday
                                                     ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-emerald-500/20'
                                                     : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-600 dark:hover:border-emerald-500'
-                                            }`}
+                                                }`}
                                             title={h.completedToday ? (isIndo ? 'Selesai hari ini! Klik untuk batalkan' : 'Done today! Click to undo') : (isIndo ? 'Klik untuk selesaikan hari ini' : 'Click to complete today')}
                                         >
                                             <CheckCircle2 className={`w-3.5 h-3.5 ${h.completedToday ? 'text-white' : 'text-slate-400'}`} />
@@ -443,7 +566,7 @@ export default function GoalCard({
                 )}
 
                 {/* 4. DYNAMIC TARGET TYPES */}
-                
+
                 {/* A. Numeric Target Type */}
                 {goal.type === 'numeric' && (
                     <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 space-y-3">
@@ -515,7 +638,7 @@ export default function GoalCard({
                                         {isIndo ? 'Auto-sync dari tabungan Finance' : 'Auto-synced from Finance savings'}
                                     </span>
                                 </div>
-                                <Link 
+                                <Link
                                     href={`/${locale}/finance`}
                                     className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black tracking-wider uppercase flex items-center gap-1 shrink-0 transition shadow-sm"
                                 >
@@ -558,15 +681,14 @@ export default function GoalCard({
                             <h4 className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">
                                 {isIndo ? 'Tahapan Target (Milestones)' : 'Milestone Steps'}
                             </h4>
-                            <button 
+                            <button
                                 type="button"
-                                onClick={() => !isSavingOrTemp && onAddMilestone?.(goal)} 
+                                onClick={() => !isSavingOrTemp && onAddMilestone?.(goal)}
                                 disabled={isSavingOrTemp}
-                                className={`text-[9px] font-black uppercase tracking-widest transition-all ${
-                                    isSavingOrTemp 
-                                        ? 'text-slate-300 dark:text-slate-700 cursor-not-allowed' 
+                                className={`text-[9px] font-black uppercase tracking-widest transition-all ${isSavingOrTemp
+                                        ? 'text-slate-300 dark:text-slate-700 cursor-not-allowed'
                                         : 'text-indigo-500 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300'
-                                }`}
+                                    }`}
                             >
                                 {isIndo ? '+ Tambah Langkah' : '+ New Step'}
                             </button>
@@ -574,15 +696,15 @@ export default function GoalCard({
 
                         <div className="space-y-1 max-h-[200px] overflow-y-auto pr-1 custom-scrollbar">
                             {milestones.map((m, idx) => (
-                                <MilestoneItem 
-                                    key={m._key || m.id || idx} 
+                                <MilestoneItem
+                                    key={m._key || m.id || idx}
                                     milestone={m}
                                     onToggle={() => onToggleMilestone?.(goal, m)}
                                     onSave={(data) => onSaveMilestone?.(goal, data)}
                                     onDelete={() => onDeleteMilestone?.(goal, m.id)}
                                 />
                             ))}
-                            
+
                             {milestones.length === 0 && (
                                 goal.child_goals && goal.child_goals.length > 0 ? (
                                     <div className="space-y-1.5 pt-1">
@@ -604,9 +726,9 @@ export default function GoalCard({
                                             {goal.child_goals.map((cg) => {
                                                 const horizonLabel = cg.time_horizon === 'weekly' ? (isIndo ? 'Mingguan' : 'Weekly') :
                                                     cg.time_horizon === 'monthly' ? (isIndo ? 'Bulanan' : 'Monthly') :
-                                                    cg.time_horizon === 'quarterly' ? (isIndo ? 'Kuartal' : 'Quarterly') : (isIndo ? 'Target' : 'Goal');
+                                                        cg.time_horizon === 'quarterly' ? (isIndo ? 'Kuartal' : 'Quarterly') : (isIndo ? 'Target' : 'Goal');
                                                 return (
-                                                    <div 
+                                                    <div
                                                         key={cg.id}
                                                         className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 shadow-xs"
                                                     >
@@ -621,7 +743,7 @@ export default function GoalCard({
                                                             </div>
                                                             <div className="flex items-center gap-2 mt-1">
                                                                 <div className="h-1 flex-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                                                                    <div 
+                                                                    <div
                                                                         className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full transition-all duration-500"
                                                                         style={{ width: `${Math.min(100, cg.progress || 0)}%` }}
                                                                     />

@@ -15,6 +15,7 @@ import GoalWheelOfLifeView from './components/GoalWheelOfLifeView';
 import GoalCelebrationModal from './components/GoalCelebrationModal';
 import GoalDeleteModal from './components/GoalDeleteModal';
 import GoalNotesModal from './components/GoalNotesModal';
+import GoalOutcomeModal, { GoalOutcomeMode } from './components/GoalOutcomeModal';
 import GatedPage from '@/components/GatedPage';
 import { Milestone } from './components/MilestoneItem';
 import {
@@ -38,7 +39,7 @@ export default function GoalsPage() {
 
     const [isExportOpen, setIsExportOpen] = useState(false);
 
-    const [currentTab, setCurrentTab] = useState<'active' | 'completed'>('active');
+    const [currentTab, setCurrentTab] = useState<'active' | 'completed' | 'paused' | 'failed'>('active');
     const [viewMode, setViewMode] = useState<GoalViewMode>('gallery');
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
@@ -58,6 +59,10 @@ export default function GoalsPage() {
 
     // Notes & Reflection Modal state
     const [notesGoal, setNotesGoal] = useState<GoalItem | null>(null);
+
+    // Outcome Modal (Extend Deadline / Mark Failed)
+    const [outcomeGoal, setOutcomeGoal] = useState<GoalItem | null>(null);
+    const [outcomeMode, setOutcomeMode] = useState<GoalOutcomeMode>('extend');
 
     const [hasMounted, setHasMounted] = useState(false);
 
@@ -257,6 +262,9 @@ export default function GoalsPage() {
                 obstacle_plan: g.obstacle_plan || g.obstaclePlan || meta.obstacle_plan || '',
                 reward: g.reward || meta.reward || '',
                 notes: g.notes || meta.notes || '',
+                failure_reason: meta.failure_reason || '',
+                extension_count: Number(meta.extension_count || 0),
+                original_end_date: meta.original_end_date || null,
                 startDate: goalStartDate,
                 start_date: goalStartDate || '',
                 endDate: goalEndDate,
@@ -359,9 +367,12 @@ export default function GoalsPage() {
     // Filter & Sort Pipeline
     const filteredGoals = useMemo(() => {
         return goals.filter((g) => {
-            // Tab Status Filter (In Progress vs Completed)
-            if (currentTab === 'active' && g.status === 'completed') return false;
-            if (currentTab === 'completed' && g.status !== 'completed') return false;
+            // Tab Status Filter (In Progress, Completed, Paused, Failed/Missed)
+            const s = g.status || 'active';
+            if (currentTab === 'active' && (s === 'completed' || s === 'paused' || s === 'failed' || s === 'cancelled')) return false;
+            if (currentTab === 'completed' && s !== 'completed') return false;
+            if (currentTab === 'paused' && s !== 'paused') return false;
+            if (currentTab === 'failed' && s !== 'failed' && s !== 'cancelled') return false;
 
             // Search Query
             if (searchQuery.trim()) {
@@ -469,6 +480,9 @@ export default function GoalsPage() {
             obstacle_plan: form.obstacle_plan || '',
             reward: form.reward || '',
             notes: form.notes || '',
+            failure_reason: form.failure_reason || '',
+            extension_count: Number(form.extension_count || 0),
+            original_end_date: form.original_end_date || null,
             progress_type: form.type || 'milestones'
         });
 
@@ -813,6 +827,166 @@ export default function GoalsPage() {
         }
     };
 
+    const buildMergedSpecificMetadata = (goal: GoalItem, patch: Record<string, any>) => {
+        let meta: Record<string, any> = {};
+        if (goal.specific_days && typeof goal.specific_days === 'string') {
+            try { meta = JSON.parse(goal.specific_days); } catch { }
+        } else if (goal.specific_days && typeof goal.specific_days === 'object') {
+            meta = { ...(goal.specific_days as Record<string, any>) };
+        }
+        return JSON.stringify({ ...meta, ...patch });
+    };
+
+    const handlePauseGoal = async (goal: GoalItem) => {
+        setGoals(prev => prev.map(g => g.id === goal.id ? { ...g, status: 'paused' } : g));
+        try {
+            await fetch(`/api/goals/${goal.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'paused' })
+            });
+            mutateGoals();
+        } catch (error) {
+            console.error('Failed to pause goal:', error);
+            mutateGoals();
+        }
+    };
+
+    const handleOpenExtendModal = (goal: GoalItem) => {
+        setOutcomeGoal(goal);
+        setOutcomeMode('extend');
+    };
+
+    const handleOpenFailModal = (goal: GoalItem) => {
+        setOutcomeGoal(goal);
+        setOutcomeMode('fail');
+    };
+
+    const handleConfirmExtendGoal = async (goal: GoalItem, newEndDate: string, reactivate: boolean) => {
+        const nextStatus = reactivate ? 'active' : (goal.status || 'active');
+        const nextExtCount = (Number(goal.extension_count) || 0) + 1;
+        const origEnd = goal.original_end_date || goal.end_date || null;
+        const specificMetadata = buildMergedSpecificMetadata(goal, {
+            extension_count: nextExtCount,
+            original_end_date: origEnd,
+        });
+
+        setGoals(prev => prev.map(g => g.id === goal.id ? {
+            ...g,
+            status: nextStatus,
+            end_date: newEndDate,
+            endDate: newEndDate,
+            extension_count: nextExtCount,
+            original_end_date: origEnd,
+            specific_days: specificMetadata,
+        } : g));
+
+        try {
+            await fetch(`/api/goals/${goal.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    status: nextStatus,
+                    endDate: newEndDate,
+                    end_date: newEndDate,
+                    specificDays: specificMetadata,
+                    specific_days: specificMetadata,
+                })
+            });
+            await mutateGoals();
+        } catch (error) {
+            console.error('Failed to extend goal deadline:', error);
+            await mutateGoals();
+        }
+    };
+
+    const handleConfirmFailGoal = async (goal: GoalItem, reason: string, duplicateRetry: boolean) => {
+        const specificMetadata = buildMergedSpecificMetadata(goal, {
+            failure_reason: reason,
+            failed_at: new Date().toISOString().split('T')[0],
+        });
+
+        setGoals(prev => prev.map(g => g.id === goal.id ? {
+            ...g,
+            status: 'failed',
+            failure_reason: reason,
+            specific_days: specificMetadata,
+        } : g));
+
+        try {
+            await fetch(`/api/goals/${goal.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    status: 'failed',
+                    specificDays: specificMetadata,
+                    specific_days: specificMetadata,
+                })
+            });
+
+            if (duplicateRetry) {
+                const now = new Date();
+                const startIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                const retryEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30);
+                const endIso = `${retryEnd.getFullYear()}-${String(retryEnd.getMonth() + 1).padStart(2, '0')}-${String(retryEnd.getDate()).padStart(2, '0')}`;
+
+                const retrySpecific = buildMergedSpecificMetadata(goal, {
+                    failure_reason: '',
+                    extension_count: 0,
+                    original_end_date: null,
+                    retry_from_goal_id: goal.id,
+                });
+
+                await fetch('/api/goals', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        title: goal.title,
+                        category: goal.category || 'other',
+                        type: goal.type || 'milestones',
+                        status: 'active',
+                        priority: goal.priority || 'important',
+                        time_horizon: goal.time_horizon || 'yearly',
+                        is_north_star: goal.is_north_star || false,
+                        parentGoalId: goal.parent_goal_id ? Number(goal.parent_goal_id) : null,
+                        parent_goal_id: goal.parent_goal_id ? Number(goal.parent_goal_id) : null,
+                        start_value: Number(goal.start_value || 0),
+                        startValue: Number(goal.start_value || 0),
+                        current_value: Number(goal.start_value || 0),
+                        currentValue: Number(goal.start_value || 0),
+                        target_value: Number(goal.target_value || 10),
+                        targetValue: Number(goal.target_value || 10),
+                        unit: goal.unit,
+                        currency: goal.currency,
+                        core_why: goal.core_why,
+                        obstacle: goal.obstacle,
+                        obstacle_plan: goal.obstacle_plan,
+                        reward: goal.reward,
+                        color: goal.color,
+                        startDate: startIso,
+                        start_date: startIso,
+                        endDate: endIso,
+                        end_date: endIso,
+                        coverImageUrl: goal.cover_image_url || null,
+                        cover_image_url: goal.cover_image_url || null,
+                        specificDays: retrySpecific,
+                        specific_days: retrySpecific,
+                        milestones: (goal.milestones || []).map((m, idx) => ({
+                            title: m.title,
+                            completed: false,
+                            order: idx + 1,
+                        })),
+                    })
+                });
+            }
+
+            await mutateGoals();
+        } catch (error) {
+            console.error('Failed to mark goal as missed:', error);
+            await mutateGoals();
+        }
+    };
+
     const handleToggleNorthStar = async (goal: GoalItem) => {
         const nextState = !goal.is_north_star;
         setGoals(prev => prev.map(g => g.id === goal.id ? { ...g, is_north_star: nextState } : g));
@@ -990,12 +1164,12 @@ export default function GoalsPage() {
                     <GoalHeader onAddClick={handleOpenCreateModal} />
 
                     <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 pb-24 min-w-0">
-                        {/* TABS NAVIGATION (Active / In Progress vs Completed) */}
-                        <div className="flex items-center gap-2 mb-4 bg-white dark:bg-slate-900 p-1.5 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar shadow-sm border border-slate-200/80 dark:border-slate-800 relative z-10">
+                        {/* TABS NAVIGATION (In Progress, Completed, Paused, Missed/Failed) */}
+                        <div className="flex items-center gap-1.5 mb-4 bg-white dark:bg-slate-900 p-1.5 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar shadow-sm border border-slate-200/80 dark:border-slate-800 relative z-10">
                             <button
                                 type="button"
                                 onClick={() => setCurrentTab('active')}
-                                className={`px-5 py-2 rounded-xl text-xs font-black tracking-widest uppercase transition-all duration-300 ${currentTab === 'active' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                className={`px-4 sm:px-5 py-2 rounded-xl text-xs font-black tracking-widest uppercase transition-all duration-300 shrink-0 ${currentTab === 'active' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                                     }`}
                             >
                                 {isIndo ? 'Sedang Berjalan' : 'In Progress'}
@@ -1004,11 +1178,29 @@ export default function GoalsPage() {
                             <button
                                 type="button"
                                 onClick={() => setCurrentTab('completed')}
-                                className={`px-5 py-2 rounded-xl text-xs font-black tracking-widest uppercase transition-all duration-300 ${currentTab === 'completed' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                className={`px-4 sm:px-5 py-2 rounded-xl text-xs font-black tracking-widest uppercase transition-all duration-300 shrink-0 ${currentTab === 'completed' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                                     }`}
                             >
                                 {isIndo ? 'Telah Tercapai 🏆' : 'Completed 🏆'}
                                 <span className="ml-1 opacity-70">({globalStats.completedCount})</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setCurrentTab('paused')}
+                                className={`px-4 sm:px-5 py-2 rounded-xl text-xs font-black tracking-widest uppercase transition-all duration-300 shrink-0 ${currentTab === 'paused' ? 'bg-amber-500 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                    }`}
+                            >
+                                {isIndo ? 'Dijeda ⏸️' : 'Paused ⏸️'}
+                                <span className="ml-1 opacity-70">({globalStats.pausedCount || 0})</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setCurrentTab('failed')}
+                                className={`px-4 sm:px-5 py-2 rounded-xl text-xs font-black tracking-widest uppercase transition-all duration-300 shrink-0 ${currentTab === 'failed' ? 'bg-rose-600 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                    }`}
+                            >
+                                {isIndo ? 'Belum Tercapai' : 'Missed / Failed'}
+                                <span className="ml-1 opacity-70">({globalStats.failedCount || 0})</span>
                             </button>
                         </div>
 
@@ -1087,6 +1279,9 @@ export default function GoalsPage() {
                                                     onDeleteMilestone={handleDeleteMilestone}
                                                     onCompleteGoal={handleCompleteGoal}
                                                     onMarkAsActive={handleMarkAsActive}
+                                                    onPauseGoal={handlePauseGoal}
+                                                    onExtendGoal={handleOpenExtendModal}
+                                                    onFailGoal={handleOpenFailModal}
                                                     onToggleNorthStar={handleToggleNorthStar}
                                                     onQuickIncrement={handleQuickIncrement}
                                                     onToggleHabitToday={handleToggleHabitToday}
@@ -1106,6 +1301,9 @@ export default function GoalsPage() {
                                         onQuickIncrement={handleQuickIncrement}
                                         onCompleteGoal={handleCompleteGoal}
                                         onMarkAsActive={handleMarkAsActive}
+                                        onPauseGoal={handlePauseGoal}
+                                        onExtendGoal={handleOpenExtendModal}
+                                        onFailGoal={handleOpenFailModal}
                                         onAddClick={handleOpenCreateModal}
                                     />
                                 )}
@@ -1166,6 +1364,16 @@ export default function GoalsPage() {
                         onClose={() => setIsExportOpen(false)}
                         moduleType="goals"
                         currentData={goals}
+                    />
+
+                    {/* Goal Outcome Modal (Extend Deadline / Mark Missed & Retry) */}
+                    <GoalOutcomeModal
+                        isOpen={Boolean(outcomeGoal)}
+                        mode={outcomeMode}
+                        goal={outcomeGoal}
+                        onClose={() => setOutcomeGoal(null)}
+                        onConfirmExtend={handleConfirmExtendGoal}
+                        onConfirmFail={handleConfirmFailGoal}
                     />
 
                     {/* Custom Bilingual Delete Confirmation Modal */}
