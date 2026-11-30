@@ -1248,14 +1248,14 @@ export default function GoalModal({
                                                 type="button"
                                                 onClick={() => setForm(prev => ({ ...prev, status: st.id }))}
                                                 className={`py-2 px-2.5 rounded-xl text-[11px] font-black transition border ${(form.status || 'active') === st.id
-                                                        ? st.id === 'failed'
-                                                            ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                                                            : st.id === 'paused'
-                                                                ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-                                                                : st.id === 'completed'
-                                                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                                                                    : 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                                                    ? st.id === 'failed'
+                                                        ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                                                        : st.id === 'paused'
+                                                            ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                                                            : st.id === 'completed'
+                                                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                                                : 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300'
                                                     }`}
                                             >
                                                 {st.label}

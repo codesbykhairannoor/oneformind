@@ -148,11 +148,10 @@ export default function GoalOutcomeModal({
                     <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-900">
                         <div className="flex items-center gap-3 min-w-0">
                             <div
-                                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
-                                    mode === 'extend'
+                                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${mode === 'extend'
                                         ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
                                         : 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'
-                                }`}
+                                    }`}
                             >
                                 {mode === 'extend' ? <Clock size={19} /> : <AlertTriangle size={19} />}
                             </div>
@@ -205,11 +204,10 @@ export default function GoalOutcomeModal({
                                             key={preset.label}
                                             type="button"
                                             onClick={() => setNewEndDate(preset.date)}
-                                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                                                newEndDate === preset.date
+                                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${newEndDate === preset.date
                                                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
                                                     : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-400'
-                                            }`}
+                                                }`}
                                         >
                                             {preset.label}
                                         </button>
@@ -287,11 +285,10 @@ export default function GoalOutcomeModal({
                                             key={chip}
                                             type="button"
                                             onClick={() => setFailureReason(chip)}
-                                            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition ${
-                                                failureReason === chip
+                                            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition ${failureReason === chip
                                                     ? 'bg-rose-600 text-white border-rose-600'
                                                     : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-400'
-                                            }`}
+                                                }`}
                                         >
                                             {chip}
                                         </button>
