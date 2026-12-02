@@ -158,6 +158,7 @@ export default function PlannerPage() {
                                 setWaterGlasses={planner.handleSetWaterGlasses}
                                 taskInbox={planner.taskInbox} 
                                 setTaskInbox={planner.handleSetTaskInbox}
+                                tasks={planner.tasks}
                                 habits={planner.habits}
                                 scheduledHabits={planner.scheduledHabits}
                                 onToggleHabit={planner.toggleHabitStatus}

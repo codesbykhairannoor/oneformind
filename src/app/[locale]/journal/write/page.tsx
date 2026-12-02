@@ -10,6 +10,7 @@ import { analyzeJournalCognitive } from '../lib/journalAi';
 import { useActiveModules } from '@/hooks/useActiveModules';
 import AuthenticatedLayout from '@/components/AuthenticatedLayout';
 import GatedPage from '@/components/GatedPage';
+import { buildCleanPlannerJournalSummary, filterMonthActiveHabits } from '@/app/[locale]/planner/utils/plannerJournalSummary';
 
 interface JournalWritePageProps {
     params?: Promise<{
@@ -31,6 +32,7 @@ export default function JournalWritePage({ params }: JournalWritePageProps) {
     const habitIcon = (searchParams ? searchParams.get('habitIcon') : null) || '🌱';
     const plannerSource = (searchParams && isPlannerActive) ? searchParams.get('source') : null;
     const plannerDate = searchParams ? searchParams.get('date') : null;
+    const plannerIncludeHabits = searchParams ? searchParams.get('includeHabits') !== '0' : true;
 
     const resolvedParams = params ? React.use(params) : null;
     const journalId = resolvedParams?.id;
@@ -54,7 +56,7 @@ export default function JournalWritePage({ params }: JournalWritePageProps) {
     const [isListening, setIsListening] = useState(false);
     const [isZenMode, setIsZenMode] = useState(false);
     const [isPrivacyBlur, setIsPrivacyBlur] = useState(false);
-    
+
     const fileInputRef = useRef<HTMLInputElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const recognitionRef = useRef<any>(null);
@@ -64,24 +66,13 @@ export default function JournalWritePage({ params }: JournalWritePageProps) {
         setIsImportingPlanner(true);
         try {
             const targetDate = dateStr || new Date().toISOString().split('T')[0];
-            
-            // Format readable date
-            let displayDate = targetDate;
-            try {
-                const dateObj = new Date(`${targetDate}T12:00:00`);
-                displayDate = dateObj.toLocaleDateString(isIndo ? 'id-ID' : 'en-US', {
-                    weekday: 'long',
-                    day: 'numeric',
-                    month: 'long',
-                    year: 'numeric'
-                });
-            } catch {}
+            const targetMonth = targetDate.slice(0, 7);
 
-            // Fetch planner tasks, daily metadata, and habits only if modules are active
+            // Fetch planner tasks, daily metadata, and strictly month-scoped habits
             const [tasksRes, dailyRes, habitsRes] = await Promise.all([
                 isPlannerActive ? fetch(`/api/planner/tasks?date=${targetDate}`, { cache: 'no-store' }).catch(() => null) : Promise.resolve(null),
                 isPlannerActive ? fetch(`/api/planner/daily?date=${targetDate}`, { cache: 'no-store' }).catch(() => null) : Promise.resolve(null),
-                isHabitActive ? fetch('/api/habits', { cache: 'no-store' }).catch(() => null) : Promise.resolve(null)
+                isHabitActive ? fetch(`/api/habits?period=${targetMonth}`, { cache: 'no-store' }).catch(() => null) : Promise.resolve(null)
             ]);
 
             let tasks: any[] = [];
@@ -98,115 +89,31 @@ export default function JournalWritePage({ params }: JournalWritePageProps) {
             let habits: any[] = [];
             if (habitsRes && habitsRes.ok) {
                 const h = await habitsRes.json();
-                habits = Array.isArray(h) ? h : [];
+                habits = filterMonthActiveHabits(Array.isArray(h) ? h : [], targetMonth);
             }
 
             // Parse daily data
             let mealsObj: { breakfast?: string; lunch?: string; dinner?: string } = {};
             if (daily?.meals) {
                 if (typeof daily.meals === 'string') {
-                    try { mealsObj = JSON.parse(daily.meals); } catch {}
+                    try { mealsObj = JSON.parse(daily.meals); } catch { }
                 } else if (typeof daily.meals === 'object') {
                     mealsObj = daily.meals;
                 }
             }
 
-            const completedTasks = tasks.filter((t: any) => t.isCompleted);
-            const pendingTasks = tasks.filter((t: any) => !t.isCompleted);
-
-            // Habit completions for today
-            const habitCompletions = habits.map((h: any) => {
-                const isDone = (h.logs || []).some((l: any) => {
-                    const lDate = l.date ? l.date.split('T')[0] : '';
-                    return lDate === targetDate && (l.status === 'completed' || l.completed || l.value === 1);
-                });
-                return {
-                    name: h.name,
-                    icon: h.icon || '🌱',
-                    isDone
-                };
+            return buildCleanPlannerJournalSummary({
+                dateStr: targetDate,
+                isIndo,
+                tasks,
+                habits,
+                includeHabits: isHabitActive && plannerIncludeHabits,
+                isPlannerActive,
+                isHabitActive,
+                waterGlasses: daily?.waterGlasses || 0,
+                meals: mealsObj,
+                notes: daily?.notes || '',
             });
-
-            // Build Markdown
-            const completedTaskLines = completedTasks.length > 0
-                ? completedTasks.map((t: any) => `  - [x] ${t.title}${t.startTime ? ` (${t.startTime}${t.endTime ? ' - ' + t.endTime : ''})` : ''}`).join('\n')
-                : (isIndo ? '  *(Belum ada tugas selesai)*' : '  *(No completed tasks)*');
-
-            const pendingTaskLines = pendingTasks.length > 0
-                ? pendingTasks.map((t: any) => `  - [ ] ${t.title}${t.startTime ? ` (${t.startTime}${t.endTime ? ' - ' + t.endTime : ''})` : ''}`).join('\n')
-                : (isIndo ? '  *(Semua tugas hari ini selesai! 🎉)*' : '  *(All tasks completed! 🎉)*');
-
-            const habitLines = habitCompletions.length > 0
-                ? habitCompletions.map((h: any) => `  - [${h.isDone ? 'x' : ' '}] ${h.icon} ${h.name} ${h.isDone ? (isIndo ? '(Selesai)' : '(Done)') : (isIndo ? '(Belum)' : '(Pending)')}`).join('\n')
-                : (isIndo ? '  *(Belum ada kebiasaan terdaftar)*' : '  *(No habits tracked)*');
-
-            const mealSummary = [
-                mealsObj.breakfast ? `${isIndo ? 'Sarapan' : 'Breakfast'}: ${mealsObj.breakfast}` : null,
-                mealsObj.lunch ? `${isIndo ? 'Siang' : 'Lunch'}: ${mealsObj.lunch}` : null,
-                mealsObj.dinner ? `${isIndo ? 'Malam' : 'Dinner'}: ${mealsObj.dinner}` : null
-            ].filter(Boolean).join(' | ');
-
-            const plannerNotes = daily?.notes?.trim() || '';
-
-            const taskSection = isPlannerActive ? (isIndo ? `### 🎯 Eksekusi Tugas & Timeblock
-- **Tugas Selesai (${completedTasks.length}/${tasks.length}):**
-${completedTaskLines}
-- **Tugas Tertunda / Cadangan:**
-${pendingTaskLines}
-
-` : `### 🎯 Timeblock & Task Execution
-- **Completed Tasks (${completedTasks.length}/${tasks.length}):**
-${completedTaskLines}
-- **Pending / Backlog:**
-${pendingTaskLines}
-
-`) : '';
-
-            const habitSection = isHabitActive ? (isIndo ? `### 🌱 Konsistensi Habit Hari Ini
-${habitLines}
-
-` : `### 🌱 Habit Consistency Today
-${habitLines}
-
-`) : '';
-
-            const healthSection = isPlannerActive ? (isIndo ? `### 🥗 Metrik Tubuh & Energi
-- 💧 **Hidrasi:** ${daily?.waterGlasses || 0} gelas air
-${mealSummary ? `- 🍽️ **Nutrisi:** ${mealSummary}\n` : ''}${plannerNotes ? `- 📝 **Catatan Harian:** ${plannerNotes}\n` : ''}` : `### 🥗 Body & Energy Metrics
-- 💧 **Hydration:** ${daily?.waterGlasses || 0} glasses of water
-${mealSummary ? `- 🍽️ **Nutrition:** ${mealSummary}\n` : ''}${plannerNotes ? `- 📝 **Planner Notes:** ${plannerNotes}\n` : ''}`) : '';
-
-            const generatedDebrief = isIndo ? `# 🌙 Refleksi Harian: ${displayDate}
-
-> "Evaluasi tanpa menghakimi, syukuri kemenangan kecil, dan siapkan arah untuk esok hari."
-
-${taskSection}${habitSection}${healthSection}### 💡 Refleksi & Insight Malam
-1. **Kemenangan Terbesar Hari Ini:**
-   - 
-2. **Hambatan / Pelajaran Berharga:**
-   - 
-3. **Prioritas Utama untuk Esok Hari:**
-   - 
-` : `# 🌙 Evening Reflection: ${displayDate}
-
-> "Evaluate without judgment, celebrate micro-wins, and calibrate clarity for tomorrow."
-
-${taskSection}${habitSection}${healthSection}### 💡 Evening Insights & Takeaways
-1. **Biggest Win Today:**
-   - 
-2. **Main Obstacle / Takeaway:**
-   - 
-3. **Top Priority for Tomorrow:**
-   - 
-`;
-
-            const defaultTitle = isIndo ? `🌙 Refleksi Harian - ${displayDate}` : `🌙 Evening Reflection - ${displayDate}`;
-            
-            return {
-                title: defaultTitle,
-                content: generatedDebrief,
-                mood: completedTasks.length > 0 ? 'good' : 'okay'
-            };
         } catch (err) {
             console.error('Failed to compile planner debrief:', err);
             return null;
@@ -226,7 +133,7 @@ ${taskSection}${habitSection}${healthSection}### 💡 Evening Insights & Takeawa
                         const item = data.find((j: any) => String(j.id) === String(journalId));
                         if (item) {
                             setTitle(item.title || '');
-                            
+
                             let rawContent = item.content || '';
                             if (rawContent.includes('<')) {
                                 rawContent = rawContent
@@ -240,7 +147,7 @@ ${taskSection}${habitSection}${healthSection}### 💡 Evening Insights & Takeawa
                                     .replace(/\n{3,}/g, '\n\n')
                                     .trim();
                             }
-                            
+
                             setContent(rawContent);
                             setMood(item.mood || 'awesome');
                             setImageUrl(item.imagePath || item.image_url || null);
@@ -399,7 +306,7 @@ What actually happened during the scheduled habit window over the last few days?
         const end = textarea.selectionEnd;
         const selected = content.substring(start, end) || defaultText;
         const replacement = `${prefix}${selected}${suffix}`;
-        
+
         const newContent = content.substring(0, start) + replacement + content.substring(end);
         setContent(newContent);
 
@@ -421,9 +328,10 @@ What actually happened during the scheduled habit window over the last few days?
             // Try fetching individual APIs that exist (graceful fallback if any fail)
             try {
                 const today = new Date().toISOString().split('T')[0];
+                const currentMonth = today.slice(0, 7);
                 const [tasksRes, habitsRes] = await Promise.all([
                     isPlannerActive ? fetch(`/api/planner/tasks?date=${today}`, { cache: 'no-store' }).catch(() => null) : Promise.resolve(null),
-                    isHabitActive ? fetch('/api/habits', { cache: 'no-store' }).catch(() => null) : Promise.resolve(null),
+                    isHabitActive ? fetch(`/api/habits?period=${currentMonth}`, { cache: 'no-store' }).catch(() => null) : Promise.resolve(null),
                 ]);
                 if (tasksRes?.ok) {
                     const tasks = await tasksRes.json().catch(() => []);
@@ -433,35 +341,27 @@ What actually happened during the scheduled habit window over the last few days?
                 }
                 if (habitsRes?.ok) {
                     const habits = await habitsRes.json().catch(() => []);
-                    const today2 = new Date().toISOString().split('T')[0];
-                    habitsCompleted = (Array.isArray(habits) ? habits : []).filter((h: any) =>
+                    const monthHabits = filterMonthActiveHabits(Array.isArray(habits) ? habits : [], currentMonth);
+                    habitsCompleted = monthHabits.filter((h: any) =>
                         (h.logs || []).some((l: any) => {
                             const lDate = l.date ? l.date.split('T')[0] : '';
-                            return lDate === today2 && (l.status === 'completed' || l.completed || l.value === 1);
+                            return lDate === today && (l.status === 'completed' || l.completed || l.value === 1);
                         })
                     ).length;
                 }
-            } catch {}
+            } catch { }
 
-            const formattedExpense = isIndo 
+            const formattedExpense = isIndo
                 ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(expenseTotal)
                 : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(expenseTotal);
 
-            const briefSection = isIndo ? `
----
-### 📊 Rekap Hari Ini (Daily Life OS Brief)
-- ✅ **Penyelesaian Tugas:** ${tasksCompleted}/${tasksTotal} tugas terlaksana
-- 🔄 **Kebiasaan Harian:** ${habitsCompleted} habit konsisten
-- 💰 **Pengeluaran Hari Ini:** ${formattedExpense}
----
-` : `
----
-### 📊 Today's Recap (Daily Life OS Brief)
-- ✅ **Task Execution:** ${tasksCompleted}/${tasksTotal} tasks completed
-- 🔄 **Daily Habits:** ${habitsCompleted} habits checked in
-- 💰 **Today's Spend:** ${formattedExpense}
----
-`;
+            const briefSection = isIndo ? `Rekap Hari Ini
+• Penyelesaian Tugas: ${tasksCompleted}/${tasksTotal} tugas terlaksana
+• Kebiasaan Bulan Ini: ${habitsCompleted} habit selesai hari ini
+• Pengeluaran Hari Ini: ${formattedExpense}` : `Today's Recap
+• Task Execution: ${tasksCompleted}/${tasksTotal} tasks completed
+• Habits This Month: ${habitsCompleted} habits done today
+• Today's Spend: ${formattedExpense}`;
 
             setContent(prev => prev ? `${prev.trim()}\n\n${briefSection.trim()}\n` : briefSection.trim());
         } catch (error) {
@@ -478,12 +378,12 @@ What actually happened during the scheduled habit window over the last few days?
 
         if (content.trim().length > 0) {
             const confirmAppend = window.confirm(
-                isIndo 
-                    ? 'Tambahkan rangkuman log Planner ke draf tulisan Anda saat ini?' 
+                isIndo
+                    ? 'Tambahkan rangkuman log Planner ke draf tulisan Anda saat ini?'
                     : 'Append Planner log summary to your current draft?'
             );
             if (!confirmAppend) return;
-            setContent(prev => `${prev.trim()}\n\n---\n\n${result.content}`);
+            setContent(prev => `${prev.trim()}\n\n${result.content}`);
         } else {
             setTitle(result.title);
             setContent(result.content);
@@ -539,7 +439,7 @@ What actually happened during the scheduled habit window over the last few days?
             }
 
             // Clear local draft upon successful save
-            try { localStorage.removeItem('tranvas_journal_draft'); } catch (e) {}
+            try { localStorage.removeItem('tranvas_journal_draft'); } catch (e) { }
 
             setTimeout(() => {
                 setIsSaving(false);
@@ -605,12 +505,11 @@ What actually happened during the scheduled habit window over the last few days?
     return (
         <AuthenticatedLayout>
             <GatedPage feature="journal">
-                <div className={`min-h-screen relative selection:bg-indigo-100 dark:selection:bg-indigo-900/40 pb-32 transition-colors duration-300 ${
-                    isZenMode 
-                        ? 'bg-slate-950 text-white' 
+                <div className={`min-h-screen relative selection:bg-indigo-100 dark:selection:bg-indigo-900/40 pb-32 transition-colors duration-300 ${isZenMode
+                        ? 'bg-slate-950 text-white'
                         : 'bg-slate-50/60 dark:bg-slate-950 text-slate-900 dark:text-white'
-                }`}>
-                    
+                    }`}>
+
                     <JournalEditorHeader
                         isZenMode={isZenMode}
                         setIsZenMode={setIsZenMode}

@@ -5,6 +5,8 @@ import { useTranslations, useLocale } from 'next-intl';
 import { Clock, Sparkles, Check, GripVertical, Play, Pause, RotateCcw, X } from 'lucide-react';
 import { InboxTask } from '../types';
 import { Link } from '@/i18n/routing';
+import { useActiveModules } from '@/hooks/useActiveModules';
+import PlannerJournalModal from './PlannerJournalModal';
 
 interface PlannerSidebarProps {
     notes: string;
@@ -15,6 +17,7 @@ interface PlannerSidebarProps {
     setWaterGlasses: (val: number) => void;
     taskInbox: InboxTask[];
     setTaskInbox: (val: InboxTask[]) => void;
+    tasks?: any[];
     habits?: any[];
     scheduledHabits?: any[];
     onToggleHabit?: (habitId: number) => void;
@@ -47,6 +50,7 @@ export default function PlannerSidebar({
     meals, setMeals,
     waterGlasses, setWaterGlasses,
     taskInbox, setTaskInbox,
+    tasks = [],
     habits = [],
     scheduledHabits = [],
     onToggleHabit,
@@ -64,10 +68,14 @@ export default function PlannerSidebar({
     const t = useTranslations();
     const locale = useLocale();
     const isIndo = locale === 'id';
+    const { isTabActive } = useActiveModules();
+    const isHabitActive = isTabActive('habit');
+    const isJournalActive = isTabActive('journal');
 
     const [newInboxTitle, setNewInboxTitle] = useState('');
     const [dailyHubTab, setDailyHubTab] = useState<'notes' | 'meals' | 'water'>('notes');
     const [sidebarTrayTab, setSidebarTrayTab] = useState<'inbox' | 'habits'>('inbox');
+    const [isJournalSyncOpen, setIsJournalSyncOpen] = useState(false);
 
     // Scoped habits to the active month of planner
     const currentMonthPeriod = selectedDate ? selectedDate.slice(0, 7) : '';
@@ -286,8 +294,8 @@ export default function PlannerSidebar({
                         type="button"
                         onClick={() => setSidebarTrayTab('inbox')}
                         className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all shrink-0 ${sidebarTrayTab === 'inbox'
-                                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                            ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                            : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                             }`}
                     >
                         <span>📥 {isIndo ? 'Kotak' : 'Inbox'}</span>
@@ -300,8 +308,8 @@ export default function PlannerSidebar({
                         type="button"
                         onClick={() => setSidebarTrayTab('habits')}
                         className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all shrink-0 ${sidebarTrayTab === 'habits'
-                                ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
-                                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                            ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
+                            : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                             }`}
                     >
                         <span>🌱 {isIndo ? 'Kebiasaan' : 'Habits'}</span>
@@ -634,28 +642,43 @@ export default function PlannerSidebar({
 
             </div>
 
-            {/* 4. EVENING REFLECTION SHORTCUT TO JOURNAL */}
-            <Link
-                href={`/journal/write?source=planner&date=${selectedDate || ''}`}
-                className="group p-3.5 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10 hover:from-indigo-500/20 hover:via-purple-500/20 hover:to-pink-500/20 border border-indigo-200/60 dark:border-indigo-800/50 flex items-center justify-between transition-all shadow-sm active:scale-[0.98]"
-            >
-                <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-indigo-600 dark:bg-indigo-500 text-white flex items-center justify-center text-sm shadow-md shadow-indigo-500/20 shrink-0">
-                        🌙
+            {/* 4. EVENING REFLECTION SHORTCUT TO JOURNAL (Modal with Existing vs New Choice) */}
+            {isJournalActive && (
+                <button
+                    type="button"
+                    onClick={() => setIsJournalSyncOpen(true)}
+                    className="w-full text-left group p-3.5 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10 hover:from-indigo-500/20 hover:via-purple-500/20 hover:to-pink-500/20 border border-indigo-200/60 dark:border-indigo-800/50 flex items-center justify-between transition-all shadow-sm active:scale-[0.98]"
+                >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-indigo-600 dark:bg-indigo-500 text-white flex items-center justify-center text-sm shadow-md shadow-indigo-500/20 shrink-0">
+                            🌙
+                        </div>
+                        <div className="min-w-0">
+                            <h4 className="font-black text-xs text-slate-800 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                                {isIndo ? 'Kirim Refleksi Hari Ini ke Jurnal' : 'Send Evening Reflection to Journal'}
+                            </h4>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                {isIndo ? 'Pilih jurnal yang ada atau buat jurnal baru' : 'Choose existing journal or create new'}
+                            </p>
+                        </div>
                     </div>
-                    <div className="min-w-0">
-                        <h4 className="font-black text-xs text-slate-800 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                            {isIndo ? 'Refleksi Hari Ini di Jurnal' : 'Evening Reflection in Journal'}
-                        </h4>
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                            {isIndo ? 'Impor otomatis rekap task, habit & fokus' : 'Auto-import tasks, habits & focus logs'}
-                        </p>
-                    </div>
-                </div>
-                <span className="text-slate-400 group-hover:text-indigo-500 transition-transform group-hover:translate-x-0.5 text-xs font-bold">
-                    ➔
-                </span>
-            </Link>
+                    <span className="text-slate-400 group-hover:text-indigo-500 transition-transform group-hover:translate-x-0.5 text-xs font-bold shrink-0">
+                        ➔
+                    </span>
+                </button>
+            )}
+
+            <PlannerJournalModal
+                isOpen={isJournalSyncOpen}
+                onClose={() => setIsJournalSyncOpen(false)}
+                selectedDate={selectedDate || ''}
+                tasks={tasks}
+                habits={activeMonthHabits}
+                notes={notes}
+                meals={meals}
+                waterGlasses={waterGlasses}
+                isHabitActive={isHabitActive}
+            />
 
         </div>
     );
