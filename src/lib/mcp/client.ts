@@ -15,44 +15,70 @@ export class TranvasApiError extends Error {
   }
 }
 
-export function resolveSafeGoApiBase(req: Request): string {
-  if (process.env.NEXT_PUBLIC_API_URL && !process.env.NEXT_PUBLIC_API_URL.includes('api:8080')) {
-    const raw = process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
-    return raw.endsWith('/api') ? raw : `${raw}/api`;
+function normalizeApiBase(raw: string): string {
+  const trimmed = raw.trim().replace(/\/$/, '');
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+}
+
+function isVercelRuntime(): boolean {
+  return Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.VERCEL_URL);
+}
+
+/**
+ * Resolves ordered Go API base URL candidates safe for both Vercel serverless
+ * functions and Coolify/Docker containers (never picking `api:8080` on Vercel).
+ */
+export function resolveGoApiBaseCandidates(req: Request): string[] {
+  const candidates: string[] = [];
+  const pushUnique = (val: string | null | undefined) => {
+    if (!val || !/^https?:\/\//i.test(val)) return;
+    const normalized = normalizeApiBase(val);
+    if (!candidates.includes(normalized)) {
+      candidates.push(normalized);
+    }
+  };
+
+  const publicApiUrl = (process.env.NEXT_PUBLIC_API_URL || '').trim();
+  const isDockerInternal = publicApiUrl.includes('api:8080');
+
+  if (publicApiUrl && !isDockerInternal) {
+    pushUnique(publicApiUrl);
   }
-  if (process.env.NEXT_PUBLIC_API_URL && process.env.NEXT_PUBLIC_API_URL.includes('api:8080')) {
-    return process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
+  if (isDockerInternal && !isVercelRuntime()) {
+    pushUnique(publicApiUrl);
   }
-  const appUrl = (process.env.APP_URL || '').replace(/\/$/, '');
+
   const rawHost = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '')
     .split(',')[0]
     .trim();
   if (rawHost && ALLOWED_HOST_RE.test(rawHost)) {
     const proto =
       rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1') ? 'http' : 'https';
-    return `${proto}://${rawHost}/api`;
+    pushUnique(`${proto}://${rawHost}/api`);
   }
-  return `${appUrl || 'https://tranvas.com'}/api`;
+
+  if (process.env.APP_URL) {
+    pushUnique(process.env.APP_URL);
+  }
+  if (process.env.VERCEL_URL) {
+    pushUnique(`https://${process.env.VERCEL_URL}/api`);
+  }
+  pushUnique('https://tranvas.com/api');
+
+  return candidates;
+}
+
+export function resolveSafeGoApiBase(req: Request): string {
+  return resolveGoApiBaseCandidates(req)[0] || 'https://tranvas.com/api';
 }
 
 export function createTranvasApiCaller(req: Request, bearerToken: string): McpApiCaller {
-  const baseApi = resolveSafeGoApiBase(req);
+  const baseCandidates = resolveGoApiBaseCandidates(req);
 
   return async function callTranvasApi<T = unknown>(options: McpApiCallOptions): Promise<T> {
     const safeRoute = (options.route || '').replace(/[^a-zA-Z0-9_\-]/g, '');
     if (!safeRoute) {
       throw new TranvasApiError('Invalid API route', 400);
-    }
-
-    const url = new URL(baseApi);
-    url.searchParams.set('route', safeRoute);
-
-    if (options.query) {
-      for (const [k, v] of Object.entries(options.query)) {
-        if (v === undefined || v === null || v === '') continue;
-        if (k === 'route' || k.toLowerCase() === 'userid') continue;
-        url.searchParams.set(k, String(v));
-      }
     }
 
     const method = options.method || 'GET';
@@ -72,7 +98,41 @@ export function createTranvasApiCaller(req: Request, bearerToken: string): McpAp
       fetchOptions.body = JSON.stringify(options.body);
     }
 
-    const res = await fetch(url.toString(), fetchOptions);
+    let res: Response | null = null;
+    let lastNetworkErr: unknown = null;
+
+    for (const baseApi of baseCandidates) {
+      const url = new URL(baseApi);
+      url.searchParams.set('route', safeRoute);
+
+      if (options.query) {
+        for (const [k, v] of Object.entries(options.query)) {
+          if (v === undefined || v === null || v === '') continue;
+          if (k === 'route' || k.toLowerCase() === 'userid') continue;
+          url.searchParams.set(k, String(v));
+        }
+      }
+
+      try {
+        res = await fetch(url.toString(), fetchOptions);
+        break;
+      } catch (err) {
+        lastNetworkErr = err;
+      }
+    }
+
+    if (!res) {
+      const cause =
+        lastNetworkErr instanceof Error && 'cause' in lastNetworkErr && lastNetworkErr.cause
+          ? String((lastNetworkErr.cause as { code?: unknown; message?: unknown }).code || (lastNetworkErr.cause as { message?: unknown }).message || '')
+          : '';
+      const msg = lastNetworkErr instanceof Error ? lastNetworkErr.message : 'Network error';
+      throw new TranvasApiError(
+        `Upstream Go API unreachable: ${cause ? `${msg} (${cause})` : msg}`,
+        502
+      );
+    }
+
     const rawText = await res.text();
 
     let parsed: unknown = null;

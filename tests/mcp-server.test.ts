@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { resolveGoApiBaseCandidates, resolveSafeGoApiBase, createTranvasApiCaller, TranvasApiError } from '@/lib/mcp/client';
 import { handleMcpPayload } from '@/lib/mcp/server';
 import { MCP_TOOLS, executeMcpTool, getVisibleTools, hasWriteScope } from '@/lib/mcp/tools';
 import type { McpApiCallOptions, McpApiCaller, McpAuthContext } from '@/lib/mcp/types';
@@ -265,5 +266,83 @@ describe('Tranvas MCP Server & 8-Module Tools', () => {
     expect((batch[1].result.contents as Array<{ text: string }>)[0].text).toContain('Active Goal');
     expect((batch[2].result.prompts as unknown[]).length).toBeGreaterThanOrEqual(3);
     expect((batch[3].result.messages as Array<{ content: { text: string } }>)[0].content.text).toContain('2026-12-31');
+  });
+
+  describe('resolveSafeGoApiBase & network fallback', () => {
+    const origEnv = { ...process.env };
+
+    afterEach(() => {
+      process.env = { ...origEnv };
+      vi.unstubAllGlobals();
+    });
+
+    it('never picks docker internal api:8080 when running on Vercel', () => {
+      process.env.VERCEL = '1';
+      process.env.NEXT_PUBLIC_API_URL = 'http://api:8080/api';
+      process.env.APP_URL = 'https://tranvas.com';
+
+      const req = new Request('https://tranvas.com/api/mcp', {
+        headers: { 'x-forwarded-host': 'tranvas.com' },
+      });
+
+      const resolved = resolveSafeGoApiBase(req);
+      expect(resolved).toBe('https://tranvas.com/api');
+      expect(resolveGoApiBaseCandidates(req)).not.toContain('http://api:8080/api');
+    });
+
+    it('ignores relative NEXT_PUBLIC_API_URL values and falls back cleanly', () => {
+      delete process.env.VERCEL;
+      delete process.env.VERCEL_ENV;
+      delete process.env.VERCEL_URL;
+      process.env.NEXT_PUBLIC_API_URL = '/api';
+
+      const req = new Request('http://localhost:3000/api/mcp', {
+        headers: { host: 'localhost:3000' },
+      });
+
+      expect(resolveSafeGoApiBase(req)).toBe('http://localhost:3000/api');
+    });
+
+    it('falls back to secondary Go API candidate if primary throws a network error', async () => {
+      delete process.env.VERCEL;
+      delete process.env.VERCEL_ENV;
+      delete process.env.VERCEL_URL;
+      process.env.NEXT_PUBLIC_API_URL = 'http://api:8080/api';
+      process.env.APP_URL = 'https://tranvas.com';
+
+      const fetchMock = vi.fn(async (input: string | URL) => {
+        const urlStr = String(input);
+        if (urlStr.startsWith('http://api:8080')) {
+          throw new TypeError('fetch failed');
+        }
+        return new Response(JSON.stringify({ authenticated: true, userId: 1 }), { status: 200 });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const req = new Request('https://tranvas.com/api/mcp', {
+        headers: { host: 'tranvas.com' },
+      });
+      const callApi = createTranvasApiCaller(req, 'trv_live_test');
+      const result = await callApi<{ authenticated: boolean; userId: number }>({ route: 'mcp-whoami' });
+
+      expect(result.authenticated).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('throws 502 TranvasApiError when all upstream Go API candidates fail', async () => {
+      process.env.VERCEL = '1';
+      vi.stubGlobal('fetch', vi.fn(async () => {
+        throw new TypeError('fetch failed');
+      }));
+
+      const req = new Request('https://tranvas.com/api/mcp', {
+        headers: { host: 'tranvas.com' },
+      });
+      const callApi = createTranvasApiCaller(req, 'trv_live_test');
+
+      await expect(callApi({ route: 'mcp-whoami' })).rejects.toMatchObject<Partial<TranvasApiError>>({
+        status: 502,
+      });
+    });
   });
 });
