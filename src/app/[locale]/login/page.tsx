@@ -18,13 +18,26 @@ export default function Login({ searchParams }: { searchParams?: { status?: stri
     const [isPending, setIsPending] = useState(false);
     const supabase = createClient();
 
+    const getSafeNextPath = (): string => {
+        if (typeof window === 'undefined') return '/dashboard';
+        const raw = new URLSearchParams(window.location.search).get('next') || '';
+        if (raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\') && !raw.includes('\\')) {
+            return raw;
+        }
+        return '/dashboard';
+    };
+
     const handleGoogleLogin = async () => {
         if (isPending) return;
         setIsPending(true);
+        const nextPath = getSafeNextPath();
+        const callbackUrl = nextPath !== '/dashboard'
+            ? `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(nextPath)}`
+            : `${window.location.origin}/api/auth/callback`;
         await supabase.auth.signInWithOAuth({
             provider: 'google',
             options: {
-                redirectTo: `${window.location.origin}/api/auth/callback`
+                redirectTo: callbackUrl
             }
         });
     };
@@ -47,7 +60,12 @@ export default function Login({ searchParams }: { searchParams?: { status?: stri
             setState({ success: false, error: error.message });
             setIsPending(false);
         } else {
-            router.push('/dashboard');
+            const nextPath = getSafeNextPath();
+            if (nextPath !== '/dashboard') {
+                window.location.assign(nextPath);
+            } else {
+                router.push('/dashboard');
+            }
             // Don't set isPending false if successful to prevent double-clicks during redirect
         }
     };
@@ -57,7 +75,12 @@ export default function Login({ searchParams }: { searchParams?: { status?: stri
         const checkExistingSession = async () => {
             const { data: { session } } = await supabase.auth.getSession();
             if (session && mounted) {
-                router.push('/dashboard');
+                const nextPath = getSafeNextPath();
+                if (nextPath !== '/dashboard') {
+                    window.location.assign(nextPath);
+                } else {
+                    router.push('/dashboard');
+                }
             }
         };
         checkExistingSession();

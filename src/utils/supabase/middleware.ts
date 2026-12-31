@@ -52,10 +52,17 @@ export async function updateSession(request: NextRequest, response: NextResponse
     try {
       const { data: { user } } = await supabase.auth.getUser();
 
-      // Case 1: Authenticated user visiting landing page or auth pages -> Redirect to dashboard
+      // Case 1: Authenticated user visiting landing page or auth pages -> Redirect to safe next or dashboard
       if (user?.email && isLandingOrAuthPage) {
+        const rawNext = request.nextUrl.searchParams.get('next') || '';
+        const hasSafeNext =
+          pathname.includes('/login') &&
+          rawNext.startsWith('/') &&
+          !rawNext.startsWith('//') &&
+          !rawNext.startsWith('/\\') &&
+          !rawNext.includes('\\');
         const locale = (pathname.startsWith('/en') || pathname === '/en') ? 'en' : 'id';
-        const redirectUrl = new URL(`/${locale}/dashboard`, request.url);
+        const redirectUrl = new URL(hasSafeNext ? rawNext : `/${locale}/dashboard`, request.url);
         const redirectResponse = NextResponse.redirect(redirectUrl);
         // Sync any refreshed session cookies to the redirect response
         response.cookies.getAll().forEach(c => redirectResponse.cookies.set(c.name, c.value, c));

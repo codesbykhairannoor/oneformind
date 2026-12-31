@@ -1,50 +1,42 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { resolveOAuthIssuer } from '@/lib/mcp/oauth';
 
-const BASE_URL = process.env.APP_URL || 'https://tranvas.com';
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://tranvas.com';
+export const dynamic = 'force-dynamic';
+
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Accept, MCP-Protocol-Version',
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+}
 
 /**
- * RFC 8414 OAuth 2.0 Authorization Server Metadata
- * Publishes standard OAuth 2.0 / PKCE discovery metadata for Tranvas.
+ * RFC 8414 OAuth 2.0 Authorization Server Metadata for Tranvas MCP.
+ * Supports OAuth 2.1 + PKCE S256 + RFC 7591 Dynamic Client Registration so
+ * Gemini Web, Claude Web, ChatGPT Web, and desktop MCP clients connect seamlessly.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const issuer = resolveOAuthIssuer(req as unknown as Request);
+
   const metadata = {
-    issuer: BASE_URL,
-    authorization_endpoint: `${SUPABASE_URL}/auth/v1/authorize`,
-    token_endpoint: `${SUPABASE_URL}/auth/v1/token`,
-    revocation_endpoint: `${SUPABASE_URL}/auth/v1/logout`,
-    service_documentation: `${BASE_URL}/resources/api`,
+    issuer,
+    authorization_endpoint: `${issuer}/oauth/authorize`,
+    token_endpoint: `${issuer}/api/oauth/token`,
+    registration_endpoint: `${issuer}/api/oauth/register`,
+    revocation_endpoint: `${issuer}/api/oauth/revoke`,
+    service_documentation: `${issuer}/resources/api`,
     response_types_supported: ['code'],
-    grant_types_supported: ['authorization_code', 'refresh_token'],
+    response_modes_supported: ['query'],
+    grant_types_supported: ['authorization_code'],
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
-    scopes_supported: [
-      'openid',
-      'profile:read',
-      'tasks:read',
-      'tasks:write',
-      'habits:read',
-      'habits:write',
-      'finance:read',
-      'finance:write',
-      'goals:read',
-      'goals:write',
-      'journals:read',
-      'journals:write',
-      'calendar:read',
-      'calendar:write',
-      'jobs:read',
-      'jobs:write',
-      'study:read',
-      'study:write',
-    ],
+    scopes_supported: ['read', 'read,write'],
   };
 
-  return NextResponse.json(metadata, {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
-    },
-  });
+  return NextResponse.json(metadata, { status: 200, headers: CORS_HEADERS });
 }

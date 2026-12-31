@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyMcpBearerAuth, TranvasApiError } from '@/lib/mcp/client';
+import { resolveOAuthIssuer } from '@/lib/mcp/oauth';
 import { handleMcpPayload } from '@/lib/mcp/server';
 import { MCP_TOOLS } from '@/lib/mcp/tools';
 import { MCP_RESOURCES, MCP_PROMPTS } from '@/lib/mcp/resources';
@@ -11,12 +12,24 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version',
-  'Access-Control-Expose-Headers': 'Mcp-Session-Id',
+  'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
   'Cache-Control': 'private, no-store, no-cache',
 };
 
-function jsonWithCors(body: unknown, status = 200): NextResponse {
-  return NextResponse.json(body, { status, headers: CORS_HEADERS });
+function jsonWithCors(
+  body: unknown,
+  status = 200,
+  extraHeaders?: Record<string, string>
+): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: extraHeaders ? { ...CORS_HEADERS, ...extraHeaders } : CORS_HEADERS,
+  });
+}
+
+function buildWwwAuthenticateHeader(req: NextRequest): string {
+  const issuer = resolveOAuthIssuer(req as unknown as Request);
+  return `Bearer realm="tranvas-mcp", resource_metadata="${issuer}/.well-known/oauth-protected-resource/api/mcp"`;
 }
 
 function extractBearerToken(req: NextRequest): string | null {
@@ -30,14 +43,22 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const issuer = resolveOAuthIssuer(req as unknown as Request);
   return jsonWithCors({
     name: MCP_SERVER_INFO.name,
     version: MCP_SERVER_INFO.version,
     transport: 'streamable-http',
     protocolVersions: MCP_PROTOCOL_VERSIONS,
-    authentication: 'Authorization: Bearer <trv_live_token_or_supabase_jwt>',
-    docs: 'Generate a personal MCP access token in Tranvas Settings -> AI Agent / MCP.',
+    authentication: {
+      bearer: 'Authorization: Bearer <trv_live_token_or_supabase_jwt>',
+      oauth2: {
+        flow: 'OAuth 2.1 Authorization Code + PKCE S256 + RFC 7591 DCR',
+        protectedResourceMetadata: `${issuer}/.well-known/oauth-protected-resource/api/mcp`,
+        authorizationServerMetadata: `${issuer}/.well-known/oauth-authorization-server`,
+      },
+    },
+    docs: 'Connect via OAuth 2.1 (Gemini/Claude/ChatGPT Web) or generate a personal token in Tranvas Settings -> AI Agent / MCP.',
     counts: {
       tools: MCP_TOOLS.length,
       readTools: MCP_TOOLS.filter((t) => t.readOnly).length,
@@ -62,10 +83,11 @@ export async function POST(req: NextRequest) {
         error: {
           code: -32001,
           message:
-            'Unauthorized: missing Authorization Bearer token. Generate one in Tranvas Settings -> AI Agent / MCP.',
+            'Unauthorized: missing Authorization Bearer token. Authenticate via OAuth 2.1 or generate a token in Tranvas Settings -> AI Agent / MCP.',
         },
       },
-      401
+      401,
+      { 'WWW-Authenticate': buildWwwAuthenticateHeader(req) }
     );
   }
 
@@ -75,6 +97,8 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     const status = err instanceof TranvasApiError ? err.status : 401;
     const message = err instanceof Error ? err.message : 'Unauthorized';
+    const extraHeaders =
+      status === 401 ? { 'WWW-Authenticate': buildWwwAuthenticateHeader(req) } : undefined;
     return jsonWithCors(
       {
         jsonrpc: '2.0',
@@ -84,7 +108,8 @@ export async function POST(req: NextRequest) {
           message,
         },
       },
-      status >= 400 && status < 600 ? status : 401
+      status >= 400 && status < 600 ? status : 401,
+      extraHeaders
     );
   }
 

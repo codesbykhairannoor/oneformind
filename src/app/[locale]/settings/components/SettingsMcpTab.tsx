@@ -68,6 +68,7 @@ export default function SettingsMcpTab() {
   const [newlyCreatedToken, setNewlyCreatedToken] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<number | null>(null);
+  const [clientPreset, setClientPreset] = useState<'oauth' | 'antigravity' | 'http' | 'stdio'>('oauth');
   const endpointUrl = useSyncExternalStore(subscribeNoop, getClientEndpoint, getServerEndpoint);
 
   const loadTokensData = useCallback(async () => {
@@ -187,6 +188,21 @@ export default function SettingsMcpTab() {
 
   const tokenPlaceholder = newlyCreatedToken || 'trv_live_YOUR_TOKEN_HERE';
 
+  const antigravityConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        tranvas: {
+          serverUrl: endpointUrl,
+          headers: {
+            Authorization: `Bearer ${tokenPlaceholder}`,
+          },
+        },
+      },
+    },
+    null,
+    2
+  );
+
   const mcpConfigJson = JSON.stringify(
     {
       mcpServers: {
@@ -202,6 +218,31 @@ export default function SettingsMcpTab() {
     2
   );
 
+  const stdioConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        tranvas: {
+          command: 'node',
+          args: ['/path/to/tranvas/scripts/tranvas-mcp-stdio.mjs'],
+          env: {
+            TRANVAS_MCP_TOKEN: tokenPlaceholder,
+            TRANVAS_MCP_URL: endpointUrl,
+            TRANVAS_MCP_FALLBACK_URL: 'http://localhost:3000/api/mcp',
+          },
+        },
+      },
+    },
+    null,
+    2
+  );
+
+  const activeConfigSnippet =
+    clientPreset === 'antigravity'
+      ? antigravityConfigJson
+      : clientPreset === 'stdio'
+        ? stdioConfigJson
+        : mcpConfigJson;
+
   const curlSnippet = `curl -X POST "${endpointUrl}" \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer ${tokenPlaceholder}" \\
@@ -214,15 +255,15 @@ export default function SettingsMcpTab() {
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-xs font-bold mb-3">
             <Bot size={14} />
-            <span>MCP Streamable HTTP v2025-03-26</span>
+            <span>MCP Streamable HTTP · OAuth 2.1 + PAT + stdio</span>
           </div>
           <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             {isId ? 'AI Agent & Koneksi MCP' : 'AI Agent & MCP Connection'}
           </h3>
           <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
             {isId
-              ? 'Hubungkan Claude, Cursor, ChatGPT, atau AI agent lain langsung ke 8 tab Tranvas Anda secara aman menggunakan token personal.'
-              : 'Connect Claude, Cursor, ChatGPT, or any MCP-compatible AI agent directly to all 8 Tranvas tabs using a personal access token.'}
+              ? 'Hubungkan Gemini Web, Claude, ChatGPT, Antigravity, Cursor, atau AI agent lain ke 8 tab Tranvas lewat OAuth 2.1 otomatis, token personal (PAT), atau bridge stdio.'
+              : 'Connect Gemini Web, Claude, ChatGPT, Antigravity, Cursor, or any MCP client to all 8 Tranvas tabs via OAuth 2.1, personal tokens (PAT), or the universal stdio bridge.'}
           </p>
         </div>
         <button
@@ -370,25 +411,94 @@ export default function SettingsMcpTab() {
 
       {/* Client config snippets */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-center gap-2">
             <Terminal size={18} className="text-slate-600 dark:text-slate-300" />
             <h4 className="text-base font-bold text-slate-900 dark:text-white">
-              {isId ? 'Konfigurasi Client MCP (Claude / Cursor / VS Code)' : 'MCP Client Config (Claude / Cursor / VS Code)'}
+              {isId ? 'Panduan Koneksi Multi-Client MCP' : 'Multi-Client MCP Connection Presets'}
             </h4>
           </div>
-          <button
-            type="button"
-            onClick={() => handleCopy(mcpConfigJson, 'config')}
-            className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
-          >
-            {copiedKey === 'config' ? <Check size={14} /> : <Copy size={14} />}
-            <span>{copiedKey === 'config' ? (isId ? 'Tersalin' : 'Copied') : 'Copy JSON'}</span>
-          </button>
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: 'oauth', label: isId ? 'Gemini / Claude / ChatGPT Web' : 'Web AI (OAuth 2.1)' },
+                { id: 'antigravity', label: 'Antigravity' },
+                { id: 'http', label: 'Cursor / VS Code' },
+                { id: 'stdio', label: 'Claude Desktop (stdio)' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setClientPreset(tab.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                  clientPreset === tab.id
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <pre className="p-4 rounded-2xl bg-slate-950 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
-          {mcpConfigJson}
-        </pre>
+
+        {clientPreset === 'oauth' ? (
+          <div className="p-5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/30 space-y-3 text-sm text-slate-700 dark:text-slate-200">
+            <p className="font-bold text-indigo-900 dark:text-indigo-200">
+              {isId
+                ? 'Koneksi Tanpa Copy Token (OAuth 2.1 + Dynamic Client Registration)'
+                : 'Zero-Token Setup (OAuth 2.1 + Dynamic Client Registration)'}
+            </p>
+            <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm leading-relaxed">
+              <li>
+                {isId
+                  ? 'Buka menu Custom Apps / Connectors di Gemini Web, Claude Web, atau ChatGPT Web.'
+                  : 'Open Custom Apps / Connectors in Gemini Web, Claude Web, or ChatGPT Web.'}
+              </li>
+              <li>
+                {isId ? 'Tempel URL MCP Server ini: ' : 'Paste this MCP Server URL: '}
+                <code className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 font-mono text-indigo-700 dark:text-indigo-300">
+                  {endpointUrl}
+                </code>
+              </li>
+              <li>
+                {isId
+                  ? 'Pilih autentikasi OAuth — browser akan membuka layar persetujuan Tranvas (PKCE S256) dan otomatis membuat token revocable di daftar token di bawah.'
+                  : 'Choose OAuth authentication — your browser opens the Tranvas consent screen (PKCE S256) and automatically creates a revocable token listed below.'}
+              </li>
+            </ol>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {clientPreset === 'antigravity'
+                  ? isId
+                    ? 'Tempel ke mcp_config.json Antigravity (memakai key serverUrl).'
+                    : 'Paste into Antigravity mcp_config.json (uses native serverUrl key).'
+                  : clientPreset === 'stdio'
+                    ? isId
+                      ? 'Untuk client stdio-only (Claude Desktop) sekaligus mendukung TRANVAS_MCP_FALLBACK_URL jika domain utama terblokir ISP.'
+                      : 'For stdio-only clients (Claude Desktop) with automatic TRANVAS_MCP_FALLBACK_URL failover.'
+                    : isId
+                      ? 'Untuk Cursor, Windsurf, VS Code, atau client MCP Streamable HTTP lain.'
+                      : 'For Cursor, Windsurf, VS Code, or any Streamable HTTP MCP client.'}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopy(activeConfigSnippet, 'config')}
+                className="shrink-0 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
+              >
+                {copiedKey === 'config' ? <Check size={14} /> : <Copy size={14} />}
+                <span>{copiedKey === 'config' ? (isId ? 'Tersalin' : 'Copied') : 'Copy JSON'}</span>
+              </button>
+            </div>
+            <pre className="p-4 rounded-2xl bg-slate-950 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
+              {activeConfigSnippet}
+            </pre>
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-2 pt-1">
           <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">

@@ -37,7 +37,35 @@ Run [scripts/mcp-migration.sql](../scripts/mcp-migration.sql) in the Supabase SQ
 
 ## 3. Connect Your MCP Client
 
-Add this snippet to your MCP client config (e.g. Claude Desktop, Cursor, or VS Code):
+Tranvas supports **three flexible connection modes** so it works across Web AI Connectors, desktop IDEs, and `stdio`-only clients:
+
+### Option A — Web AI Connectors (Gemini Web, Claude Web, ChatGPT Web — OAuth 2.1)
+
+Tranvas exposes full **OAuth 2.1 + PKCE (`S256`) + RFC 7591 Dynamic Client Registration** and **RFC 9728 Protected Resource Metadata**:
+
+- MCP URL: `https://tranvas.com/api/mcp`
+- Protected Resource Metadata: `https://tranvas.com/.well-known/oauth-protected-resource/api/mcp`
+- Authorization Server Metadata: `https://tranvas.com/.well-known/oauth-authorization-server`
+- Consent Screen: `https://tranvas.com/oauth/authorize`
+
+Simply add `https://tranvas.com/api/mcp` in **Connected Apps / Custom Apps / Connectors**, select OAuth, sign in to Tranvas, and approve Read or Read & Write access. Tranvas mints a revocable `OAuth: ...` token visible in **Settings → AI Agent / MCP**.
+
+### Option B — Antigravity (`mcp_config.json`, uses `serverUrl`)
+
+```json
+{
+  "mcpServers": {
+    "tranvas": {
+      "serverUrl": "https://tranvas.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer trv_live_YOUR_TOKEN_HERE"
+      }
+    }
+  }
+}
+```
+
+### Option C — Cursor, Windsurf, VS Code, Gemini CLI (Streamable HTTP)
 
 ```json
 {
@@ -46,6 +74,26 @@ Add this snippet to your MCP client config (e.g. Claude Desktop, Cursor, or VS C
       "url": "https://tranvas.com/api/mcp",
       "headers": {
         "Authorization": "Bearer trv_live_YOUR_TOKEN_HERE"
+      }
+    }
+  }
+}
+```
+
+### Option D — Claude Desktop & Universal `stdio` Bridge (with Multi-Endpoint Failover)
+
+For `stdio`-only clients or networks where you want automatic failover to a fallback deployment (e.g. `*.vercel.app` or `http://localhost:3000/api/mcp`):
+
+```json
+{
+  "mcpServers": {
+    "tranvas": {
+      "command": "node",
+      "args": ["/path/to/tranvas/scripts/tranvas-mcp-stdio.mjs"],
+      "env": {
+        "TRANVAS_MCP_TOKEN": "trv_live_YOUR_TOKEN_HERE",
+        "TRANVAS_MCP_URL": "https://tranvas.com/api/mcp",
+        "TRANVAS_MCP_FALLBACK_URL": "http://localhost:3000/api/mcp"
       }
     }
   }

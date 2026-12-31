@@ -20,6 +20,7 @@
     "test:qa:container": "node scripts/qa/container-safety-guard.mjs",
     "test:qa:live": "node scripts/qa/global-live-audit.mjs",
     "test:qa:gate": "node scripts/qa/release-gate-verifier.mjs",
+    "mcp:stdio": "node scripts/tranvas-mcp-stdio.mjs",
     "prepare": "node -e \"try { require('child_process').execSync('git config core.hooksPath .githooks', { stdio: 'ignore' }); } catch (e) {}\""
   },
   "dependencies": {
