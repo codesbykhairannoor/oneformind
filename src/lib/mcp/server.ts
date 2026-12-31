@@ -68,7 +68,7 @@ export async function handleSingleJsonRpc(
             prompts: { listChanged: false },
           },
           serverInfo: MCP_SERVER_INFO,
-          instructions: `Connected to Tranvas Life OS as ${auth.email || `user #${auth.userId}`} (scopes: ${auth.scopes}${canWrite ? ', read & write enabled' : ', read-only'}). Use get_workspace_overview first to understand all 8 tabs (Planner, Habits, Finance, Journal, Goals, Jobs, Study, Calendar).`,
+          instructions: `Connected to Tranvas Life OS as ${auth.email || `user #${auth.userId}`} (scopes: ${auth.scopes}${canWrite ? ', read & write enabled' : ', read-only'}). IMPORTANT to minimize confirmation prompts: NEVER call list_finance_transactions or list_journals in a loop month-by-month; pass month="YYYY" (e.g. "2026") or month="all" in ONE single call. Use get_workspace_overview for cross-module briefings across all 8 tabs, and get_finance_yearly for full-year finance stats plus category breakdown in ONE call.`,
         });
       }
 

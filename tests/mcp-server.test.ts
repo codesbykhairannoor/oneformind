@@ -244,6 +244,37 @@ describe('Tranvas MCP Server & 8-Module Tools', () => {
     expect(data.jobs.error).toContain('Forbidden');
   });
 
+  it('aggregates yearly category totals and transactions in a single get_finance_yearly call', async () => {
+    const { callApi } = createMockCaller({
+      'finance-yearly': {
+        year: '2026',
+        monthlyStats: { '2026-10': { income: 5000000, expense: 1200000 } },
+      },
+      'finance-transactions': [
+        { id: 1, title: 'Gaji', amount: 5000000, type: 'income', category: 'Salary' },
+        { id: 2, title: 'Makan', amount: 700000, type: 'expense', category: 'makan' },
+        { id: 3, title: 'Jajan', amount: 500000, type: 'expense', category: 'jajan' },
+      ],
+    });
+
+    const exec = await executeMcpTool(
+      'get_finance_yearly',
+      { year: '2026' },
+      readOnlyAuth,
+      callApi
+    );
+
+    expect(exec.isError).toBe(false);
+    const data = exec.data as Record<string, unknown>;
+    expect(data.totalIncome).toBe(5000000);
+    expect(data.totalExpense).toBe(1200000);
+    expect(data.netCashflow).toBe(3800000);
+    expect(data.transactionCount).toBe(3);
+    expect(data.spentByCategory).toEqual({ makan: 700000, jajan: 500000 });
+    expect(data.incomeByCategory).toEqual({ Salary: 5000000 });
+    expect((data.transactions as unknown[]).length).toBe(3);
+  });
+
   it('supports resources/list, resources/read, prompts/list, prompts/get, and batch calls', async () => {
     const { callApi } = createMockCaller({
       goals: [{ id: 1, title: 'Active Goal', status: 'active' }],

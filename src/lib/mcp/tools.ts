@@ -127,7 +127,7 @@ export const MCP_TOOLS: McpToolDef[] = [
     name: 'get_workspace_overview',
     title: 'Get Workspace Overview',
     description:
-      'Fetch a unified snapshot across all 8 Tranvas tabs (Planner, Habits, Finance, Journal, Goals, Jobs, Study, Calendar) in one call. Ideal starting context for daily briefings and cross-module planning.',
+      'Fetch a unified snapshot across all 8 Tranvas tabs (Planner, Habits, Finance, Journal, Goals, Jobs, Study, Calendar) in ONE single call. Prefer this over calling individual module list_* tools separately.',
     module: 'overview',
     readOnly: true,
     inputSchema: {
@@ -705,13 +705,14 @@ export const MCP_TOOLS: McpToolDef[] = [
   defineTool({
     name: 'list_finance_transactions',
     title: 'List Finance Transactions',
-    description: 'List income and expense transactions for a month (YYYY-MM), year (YYYY), or all.',
+    description:
+      'List income and expense transactions in ONE call. For multiple months or full-year analysis, ALWAYS pass a 4-digit year (e.g. "2026") or "all" in a single call — NEVER call this tool repeatedly month-by-month.',
     module: 'finance',
     readOnly: true,
     inputSchema: {
       type: 'object',
       properties: {
-        month: { type: 'string', description: 'YYYY-MM, YYYY, or all' },
+        month: { type: 'string', description: 'YYYY-MM, full year YYYY (e.g. "2026"), or "all" — use YYYY or "all" to avoid repeated month calls.' },
         type: { type: 'string', enum: ['income', 'expense'] },
         category: { type: 'string' },
       },
@@ -940,17 +941,71 @@ export const MCP_TOOLS: McpToolDef[] = [
   defineTool({
     name: 'get_finance_yearly',
     title: 'Get Yearly Finance Stats',
-    description: 'Get 12-month income and expense aggregates plus total savings for a given year.',
+    description:
+      'Get 12-month income and expense aggregates, total savings, full category breakdowns (spentByCategory / incomeByCategory), and yearly transactions in ONE single call. Use this instead of calling list_finance_transactions across multiple months.',
     module: 'finance',
     readOnly: true,
     inputSchema: {
       type: 'object',
-      properties: { year: { type: 'string', description: 'YYYY' } },
+      properties: {
+        year: { type: 'string', description: 'YYYY' },
+        includeTransactions: {
+          type: 'boolean',
+          description: 'Include matching yearly transactions list (defaults to true, capped at 200 most recent rows).',
+        },
+      },
       additionalProperties: false,
     },
-    schema: z.object({ year: z.string().regex(/^\d{4}$/).optional() }),
-    handler: async (input, _ctx, callApi) =>
-      callApi({ route: 'finance-yearly', query: { year: input.year || String(new Date().getUTCFullYear()) } }),
+    schema: z.object({
+      year: z.string().regex(/^\d{4}$/).optional(),
+      includeTransactions: z.boolean().optional(),
+    }),
+    handler: async (input, _ctx, callApi) => {
+      const year = input.year || String(new Date().getUTCFullYear());
+      const includeTx = input.includeTransactions !== false;
+      const [yearlyRes, txRes] = await Promise.allSettled([
+        callApi<Record<string, unknown>>({ route: 'finance-yearly', query: { year } }),
+        callApi<Array<{ amount?: number; type?: string; category?: string }>>({
+          route: 'finance-transactions',
+          query: { month: year },
+        }),
+      ]);
+
+      const yearly = safeSettledValue(yearlyRes, {} as Record<string, unknown>);
+      const txs = safeSettledValue(txRes, [] as Array<{ amount?: number; type?: string; category?: string }>);
+
+      let totalIncome = 0;
+      let totalExpense = 0;
+      const spentByCategory: Record<string, number> = {};
+      const incomeByCategory: Record<string, number> = {};
+
+      for (const tx of txs.data) {
+        const amt = Number(tx.amount || 0);
+        const cat = tx.category || 'Uncategorized';
+        if (tx.type === 'income') {
+          totalIncome += amt;
+          incomeByCategory[cat] = (incomeByCategory[cat] || 0) + amt;
+        } else if (tx.type === 'expense') {
+          totalExpense += amt;
+          spentByCategory[cat] = (spentByCategory[cat] || 0) + amt;
+        }
+      }
+
+      return {
+        ...yearly.data,
+        year,
+        totalIncome,
+        totalExpense,
+        netCashflow: totalIncome - totalExpense,
+        transactionCount: txs.data.length,
+        spentByCategory,
+        incomeByCategory,
+        ...(includeTx ? { transactions: txs.data.slice(0, 200) } : {}),
+        ...(yearly.error || txRes.status === 'rejected'
+          ? { warning: yearly.error || txs.error }
+          : {}),
+      };
+    },
   }),
 
   // --------------------------------------------------------------------------
@@ -959,7 +1014,8 @@ export const MCP_TOOLS: McpToolDef[] = [
   defineTool({
     name: 'list_journals',
     title: 'List Journal Entries',
-    description: 'List journal entries filtered by month (YYYY-MM), year (YYYY), or all.',
+    description:
+      'List journal entries in ONE call filtered by month (YYYY-MM), full year (YYYY), or "all". Pass YYYY or "all" for multi-month requests instead of calling repeatedly.',
     module: 'journal',
     readOnly: true,
     inputSchema: {
