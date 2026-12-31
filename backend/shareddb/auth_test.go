@@ -109,3 +109,22 @@ func TestAuthenticateBearerRequestRejectsMissingOrBadToken(t *testing.T) {
 		t.Fatalf("expected 503 when DB is nil, got %d (%s)", status, msg)
 	}
 }
+
+func TestShouldAuditMCPRouteAndPruneCadence(t *testing.T) {
+	if ShouldAuditMCPRoute("") {
+		t.Error("expected empty route NOT to be audited")
+	}
+	if ShouldAuditMCPRoute("mcp-whoami") {
+		t.Error("expected mcp-whoami NOT to be audited")
+	}
+	if !ShouldAuditMCPRoute("planner-tasks") || !ShouldAuditMCPRoute("habits") {
+		t.Error("expected module routes to be audited")
+	}
+
+	if shouldPruneAuditLogID(0) || shouldPruneAuditLogID(1) || shouldPruneAuditLogID(49) {
+		t.Error("expected non-interval audit log IDs not to trigger prune")
+	}
+	if !shouldPruneAuditLogID(50) || !shouldPruneAuditLogID(100) {
+		t.Error("expected interval audit log IDs (multiples of 50) to trigger prune")
+	}
+}

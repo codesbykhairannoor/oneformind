@@ -21,6 +21,10 @@ const (
 
 	AuthSourceSupabase = "supabase-jwt"
 	AuthSourceMCPToken = "mcp-token"
+
+	mcpAuditMaxRowsPerUser = 500
+	mcpAuditRetentionDays  = 30
+	mcpAuditPruneInterval  = 50
 )
 
 type verifiedUser struct {
@@ -254,9 +258,21 @@ func touchTokenLastUsed(db *sql.DB, tokenID int) {
 	_, _ = db.Exec(`UPDATE public.user_api_tokens SET last_used_at = NOW(), updated_at = NOW() WHERE id = $1`, tokenID)
 }
 
-// LogMCPAudit persists a lightweight audit trail record asynchronously.
+// ShouldAuditMCPRoute skips noisy internal token handshake checks so audit logs
+// stay focused on actual module operations and keep Supabase storage lean.
+func ShouldAuditMCPRoute(route string) bool {
+	trimmed := strings.TrimSpace(route)
+	return trimmed != "" && trimmed != "mcp-whoami"
+}
+
+func shouldPruneAuditLogID(insertedID int64) bool {
+	return insertedID > 0 && insertedID%mcpAuditPruneInterval == 0
+}
+
+// LogMCPAudit persists a lightweight audit trail record asynchronously and
+// periodically prunes old rows to cap Supabase table growth per user.
 func LogMCPAudit(db *sql.DB, userID int, tokenID int, method string, route string, action string, statusCode int) {
-	if db == nil || userID <= 0 {
+	if db == nil || userID <= 0 || !ShouldAuditMCPRoute(route) {
 		return
 	}
 	go func() {
@@ -271,10 +287,27 @@ func LogMCPAudit(db *sql.DB, userID int, tokenID int, method string, route strin
 			}
 			act = action
 		}
-		_, _ = db.Exec(
-			`INSERT INTO public.mcp_audit_logs (user_id, token_id, method, route, action, status_code, created_at) VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+		var insertedID int64
+		err := db.QueryRow(
+			`INSERT INTO public.mcp_audit_logs (user_id, token_id, method, route, action, status_code, created_at) VALUES ($1, $2, $3, $4, $5, $6, NOW()) RETURNING id`,
 			userID, tok, method, route, act, statusCode,
-		)
+		).Scan(&insertedID)
+		if err == nil && shouldPruneAuditLogID(insertedID) {
+			_, _ = db.Exec(
+				`DELETE FROM public.mcp_audit_logs
+				WHERE user_id = $1
+				  AND (
+					created_at < NOW() - make_interval(days => $2)
+					OR id NOT IN (
+						SELECT id FROM public.mcp_audit_logs
+						WHERE user_id = $1
+						ORDER BY created_at DESC, id DESC
+						LIMIT $3
+					)
+				  )`,
+				userID, mcpAuditRetentionDays, mcpAuditMaxRowsPerUser,
+			)
+		}
 	}()
 }
 
