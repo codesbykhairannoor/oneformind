@@ -7,6 +7,7 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Accept, MCP-Protocol-Version',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
 };
@@ -34,8 +35,8 @@ export async function GET(req: NextRequest) {
     response_modes_supported: ['query'],
     grant_types_supported: ['authorization_code'],
     code_challenge_methods_supported: ['S256'],
-    token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
-    scopes_supported: ['read', 'read,write'],
+    token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
+    scopes_supported: ['read', 'write'],
   };
 
   return NextResponse.json(metadata, { status: 200, headers: CORS_HEADERS });

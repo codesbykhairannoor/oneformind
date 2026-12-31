@@ -69,7 +69,7 @@ export interface JsonRpcResponse {
   error?: JsonRpcError;
 }
 
-export const MCP_PROTOCOL_VERSIONS = ['2025-03-26', '2024-11-05'] as const;
+export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
 export const MCP_SERVER_INFO = {
   name: 'tranvas-life-os',
   version: '1.0.0',

@@ -128,6 +128,19 @@ const nextConfig: NextConfig = {
                     },
                 ],
             },
+            {
+                // Cross-origin MCP & OAuth 2.1 discovery endpoints must allow cross-origin reads from web AI clients (Gemini, Claude, ChatGPT)
+                source: '/(.well-known|api/mcp|api/oauth)/:path*',
+                headers: [
+                    { key: 'Cross-Origin-Resource-Policy', value: 'cross-origin' },
+                ],
+            },
+            {
+                source: '/api/mcp',
+                headers: [
+                    { key: 'Cross-Origin-Resource-Policy', value: 'cross-origin' },
+                ],
+            },
         ];
     },
 };

@@ -13,6 +13,7 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version',
   'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
   'Cache-Control': 'private, no-store, no-cache',
 };
 
@@ -29,7 +30,7 @@ function jsonWithCors(
 
 function buildWwwAuthenticateHeader(req: NextRequest): string {
   const issuer = resolveOAuthIssuer(req as unknown as Request);
-  return `Bearer realm="tranvas-mcp", resource_metadata="${issuer}/.well-known/oauth-protected-resource/api/mcp"`;
+  return `Bearer realm="tranvas-mcp", resource_metadata="${issuer}/.well-known/oauth-protected-resource/api/mcp", scope="read write"`;
 }
 
 function extractBearerToken(req: NextRequest): string | null {
@@ -44,6 +45,34 @@ export async function OPTIONS() {
 }
 
 export async function GET(req: NextRequest) {
+  const accept = (req.headers.get('accept') || '').toLowerCase();
+  const hasMcpProtocolHeader = Boolean(req.headers.get('mcp-protocol-version'));
+  const bearerToken = extractBearerToken(req);
+
+  // Per MCP Streamable HTTP spec (2025-03-26 / 2025-06-18 / 2025-11-25):
+  // - Unauthenticated MCP probes must receive 401 + WWW-Authenticate (RFC 9728) to trigger OAuth discovery.
+  // - Authenticated GET SSE stream probes on stateless servers must receive 405 Method Not Allowed.
+  if (accept.includes('text/event-stream') || hasMcpProtocolHeader) {
+    if (!bearerToken) {
+      return jsonWithCors(
+        {
+          jsonrpc: '2.0',
+          id: null,
+          error: {
+            code: -32001,
+            message: 'Unauthorized: authenticate via OAuth 2.1 or Bearer token.',
+          },
+        },
+        401,
+        { 'WWW-Authenticate': buildWwwAuthenticateHeader(req) }
+      );
+    }
+    return new NextResponse(null, {
+      status: 405,
+      headers: { ...CORS_HEADERS, Allow: 'POST, DELETE, OPTIONS' },
+    });
+  }
+
   const issuer = resolveOAuthIssuer(req as unknown as Request);
   return jsonWithCors({
     name: MCP_SERVER_INFO.name,

@@ -7,6 +7,7 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Accept',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
   'Cache-Control': 'no-store',
 };
 
@@ -47,6 +48,10 @@ export async function POST(req: NextRequest) {
     const registration = issueDynamicClient({
       clientName: typeof body.client_name === 'string' ? body.client_name : undefined,
       redirectUris,
+      tokenEndpointAuthMethod:
+        typeof body.token_endpoint_auth_method === 'string'
+          ? body.token_endpoint_auth_method
+          : undefined,
     });
     return NextResponse.json(registration, { status: 201, headers: CORS_HEADERS });
   } catch (err) {

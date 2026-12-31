@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { consumeAuthorizationCode } from '@/lib/mcp/oauth';
+import {
+  consumeAuthorizationCode,
+  formatOAuthScopeResponse,
+  verifyDynamicClient,
+  verifyDynamicClientSecret,
+} from '@/lib/mcp/oauth';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,6 +12,7 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
   'Cache-Control': 'no-store',
   Pragma: 'no-cache',
 };
@@ -32,19 +38,22 @@ async function parseTokenParams(req: NextRequest): Promise<Record<string, string
     });
   }
 
-  // Also support HTTP Basic client_id per RFC 6749 section 2.3.1
-  if (!params.client_id) {
-    const auth = req.headers.get('authorization') || '';
-    if (auth.toLowerCase().startsWith('basic ')) {
-      try {
-        const decoded = Buffer.from(auth.slice(6).trim(), 'base64').toString('utf8');
-        const colon = decoded.indexOf(':');
-        if (colon > 0) {
+  // Also support HTTP Basic client_id & client_secret per RFC 6749 section 2.3.1
+  const auth = req.headers.get('authorization') || '';
+  if (auth.toLowerCase().startsWith('basic ')) {
+    try {
+      const decoded = Buffer.from(auth.slice(6).trim(), 'base64').toString('utf8');
+      const colon = decoded.indexOf(':');
+      if (colon > 0) {
+        if (!params.client_id) {
           params.client_id = decodeURIComponent(decoded.slice(0, colon));
         }
-      } catch {
-        // ignore malformed basic header
+        if (!params.client_secret) {
+          params.client_secret = decodeURIComponent(decoded.slice(colon + 1));
+        }
       }
+    } catch {
+      // ignore malformed basic header
     }
   }
 
@@ -75,9 +84,20 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const clientId = params.client_id || '';
+  const dcr = verifyDynamicClient(clientId);
+  if (dcr && dcr.m && dcr.m !== 'none') {
+    if (!verifyDynamicClientSecret(clientId, params.client_secret || '')) {
+      return NextResponse.json(
+        { error: 'invalid_client', error_description: 'Invalid client_secret' },
+        { status: 401, headers: CORS_HEADERS }
+      );
+    }
+  }
+
   const result = consumeAuthorizationCode({
     code: params.code || '',
-    clientId: params.client_id || '',
+    clientId,
     redirectUri: params.redirect_uri || '',
     codeVerifier: params.code_verifier || '',
   });
@@ -94,7 +114,7 @@ export async function POST(req: NextRequest) {
       access_token: result.accessToken,
       token_type: 'Bearer',
       expires_in: 90 * 24 * 60 * 60,
-      scope: result.scope,
+      scope: formatOAuthScopeResponse(result.scope),
     },
     { status: 200, headers: CORS_HEADERS }
   );

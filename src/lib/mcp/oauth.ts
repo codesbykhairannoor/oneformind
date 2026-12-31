@@ -7,6 +7,7 @@ const STATIC_ALLOWED_REDIRECT_HOSTS = new Set([
   'oauth-redirect.googleusercontent.com',
   'vertexaisearch.cloud.google.com',
   'gemini.google.com',
+  'aistudio.google.com',
   'claude.ai',
   'chatgpt.com',
   'chat.openai.com',
@@ -14,17 +15,29 @@ const STATIC_ALLOWED_REDIRECT_HOSTS = new Set([
   '127.0.0.1',
 ]);
 
+function isTrustedStaticRedirectHost(host: string): boolean {
+  const normalized = host.toLowerCase();
+  return (
+    STATIC_ALLOWED_REDIRECT_HOSTS.has(normalized) ||
+    normalized.endsWith('.googleusercontent.com')
+  );
+}
+
 const DYNAMIC_CLIENT_PREFIX = 'trv_oauth_';
+const DYNAMIC_SECRET_PREFIX = 'trv_sec_';
 const AUTH_CODE_PREFIX = 'trv_code_';
 const AUTH_CODE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_USED_JTIS = 2000;
 
 const usedCodeJtis = new Map<string, number>();
 
+export type OAuthTokenAuthMethod = 'none' | 'client_secret_post' | 'client_secret_basic';
+
 export interface DynamicOAuthClientPayload {
   v: 1;
   n: string;
   r: string[];
+  m?: OAuthTokenAuthMethod;
   iat: number;
 }
 
@@ -125,16 +138,37 @@ export function normalizeOAuthScope(rawScope: string | null | undefined): 'read'
   return wantsWrite ? 'read,write' : 'read';
 }
 
+export function formatOAuthScopeResponse(scope: 'read' | 'read,write'): string {
+  return scope === 'read,write' ? 'read write' : 'read';
+}
+
+export function deriveDynamicClientSecret(clientId: string): string {
+  const sig = crypto
+    .createHmac('sha256', deriveKey('dcr-client-secret'))
+    .update(clientId)
+    .digest('base64url');
+  return `${DYNAMIC_SECRET_PREFIX}${sig}`;
+}
+
+export function verifyDynamicClientSecret(clientId: string, providedSecret: string): boolean {
+  if (!clientId.startsWith(DYNAMIC_CLIENT_PREFIX) || !providedSecret) return false;
+  return timingSafeEqualStr(providedSecret, deriveDynamicClientSecret(clientId));
+}
+
 export function issueDynamicClient(input: {
   clientName?: string;
   redirectUris: string[];
+  tokenEndpointAuthMethod?: string;
 }): {
   client_id: string;
+  client_secret?: string;
+  client_secret_expires_at?: number;
   client_name: string;
   redirect_uris: string[];
   grant_types: string[];
   response_types: string[];
-  token_endpoint_auth_method: string;
+  token_endpoint_auth_method: OAuthTokenAuthMethod;
+  scope: string;
   client_id_issued_at: number;
 } {
   const cleanUris = Array.from(
@@ -151,26 +185,47 @@ export function issueDynamicClient(input: {
       .trim()
       .slice(0, 64) || 'AI MCP Client';
 
+  const rawMethod = String(input.tokenEndpointAuthMethod || '').trim().toLowerCase();
+  const authMethod: OAuthTokenAuthMethod =
+    rawMethod === 'none'
+      ? 'none'
+      : rawMethod === 'client_secret_post'
+        ? 'client_secret_post'
+        : 'client_secret_basic';
+
   const iat = Math.floor(Date.now() / 1000);
   const payload: DynamicOAuthClientPayload = {
     v: 1,
     n: clientName,
     r: cleanUris,
+    m: authMethod,
     iat,
   };
 
   const encoded = base64UrlEncode(JSON.stringify(payload));
   const sig = crypto.createHmac('sha256', deriveKey('dcr-client')).update(encoded).digest('base64url');
+  const clientId = `${DYNAMIC_CLIENT_PREFIX}${encoded}.${sig}`;
 
-  return {
-    client_id: `${DYNAMIC_CLIENT_PREFIX}${encoded}.${sig}`,
+  const baseResponse = {
+    client_id: clientId,
     client_name: clientName,
     redirect_uris: cleanUris,
     grant_types: ['authorization_code'],
     response_types: ['code'],
-    token_endpoint_auth_method: 'none',
+    token_endpoint_auth_method: authMethod,
+    scope: 'read write',
     client_id_issued_at: iat,
   };
+
+  if (authMethod !== 'none') {
+    return {
+      ...baseResponse,
+      client_secret: deriveDynamicClientSecret(clientId),
+      client_secret_expires_at: 0,
+    };
+  }
+
+  return baseResponse;
 }
 
 export function verifyDynamicClient(clientId: string): DynamicOAuthClientPayload | null {
@@ -222,7 +277,7 @@ export function resolveAuthorizedClient(
   // Allow known pre-configured web AI & local loopback clients (e.g. Gemini Enterprise manual Client ID)
   const parsed = new URL(redirectUri);
   const host = parsed.hostname.toLowerCase();
-  if (!STATIC_ALLOWED_REDIRECT_HOSTS.has(host)) {
+  if (!isTrustedStaticRedirectHost(host)) {
     return {
       ok: false,
       error: 'Unregistered client_id: register via /api/oauth/register (DCR) first',

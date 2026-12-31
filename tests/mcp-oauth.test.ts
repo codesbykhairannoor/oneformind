@@ -2,12 +2,14 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   computePkceS256Challenge,
   consumeAuthorizationCode,
+  formatOAuthScopeResponse,
   isValidRedirectUri,
   issueAuthorizationCode,
   issueDynamicClient,
   normalizeOAuthScope,
   resolveAuthorizedClient,
   verifyDynamicClient,
+  verifyDynamicClientSecret,
 } from '@/lib/mcp/oauth';
 import { buildEndpointCandidates, forwardMcpRequest } from '../scripts/tranvas-mcp-stdio.mjs';
 
@@ -25,13 +27,27 @@ describe('Tranvas MCP OAuth 2.1, DCR & PKCE S256', () => {
   });
 
   it('issues and verifies stateless HMAC-signed Dynamic Client Registrations (RFC 7591)', () => {
+    // RFC 7591 default when token_endpoint_auth_method is omitted is client_secret_basic + client_secret
     const reg = issueDynamicClient({
       clientName: 'Google Gemini Web',
       redirectUris: ['https://oauth-redirect.googleusercontent.com/r/demo'],
     });
 
     expect(reg.client_id).toMatch(/^trv_oauth_/);
-    expect(reg.token_endpoint_auth_method).toBe('none');
+    expect(reg.token_endpoint_auth_method).toBe('client_secret_basic');
+    expect(reg.client_secret).toMatch(/^trv_sec_/);
+    expect(reg.client_secret_expires_at).toBe(0);
+    expect(verifyDynamicClientSecret(reg.client_id, reg.client_secret!)).toBe(true);
+    expect(verifyDynamicClientSecret(reg.client_id, 'trv_sec_wrong')).toBe(false);
+
+    // Explicit public client (token_endpoint_auth_method: 'none') omits client_secret
+    const publicReg = issueDynamicClient({
+      clientName: 'Public PKCE Client',
+      redirectUris: ['https://claude.ai/api/mcp/auth_callback'],
+      tokenEndpointAuthMethod: 'none',
+    });
+    expect(publicReg.token_endpoint_auth_method).toBe('none');
+    expect(publicReg.client_secret).toBeUndefined();
 
     const verified = verifyDynamicClient(reg.client_id);
     expect(verified).not.toBeNull();
@@ -49,6 +65,9 @@ describe('Tranvas MCP OAuth 2.1, DCR & PKCE S256', () => {
     expect(
       resolveAuthorizedClient(reg.client_id, 'https://attacker.example.com/steal')
     ).toMatchObject({ ok: false });
+
+    expect(formatOAuthScopeResponse('read,write')).toBe('read write');
+    expect(formatOAuthScopeResponse('read')).toBe('read');
   });
 
   it('allows pre-configured Gemini/Claude/ChatGPT redirect hosts for non-DCR clients and blocks unknown hosts', () => {
