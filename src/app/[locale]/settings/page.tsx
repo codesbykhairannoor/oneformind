@@ -7,7 +7,7 @@ import { useSupabaseSession as useSession } from "@/hooks/useSupabaseSession";
 import AuthenticatedLayout from '@/components/AuthenticatedLayout';
 import { 
     User, Lock, LayoutGrid, Bell, CreditCard, ShieldCheck, 
-    HelpCircle, Check, Sparkles 
+    HelpCircle, Check, Sparkles, Bot 
 } from 'lucide-react';
 import { getTrialStatus, isExplorer as checkIsExplorer, isSubscriptionActive } from '@/lib/auth/subscription';
 import SettingsGeneralTab from './components/SettingsGeneralTab';
@@ -18,6 +18,7 @@ import SettingsBillingTab from './components/SettingsBillingTab';
 import SettingsAffiliateTab from './components/SettingsAffiliateTab';
 import SettingsPrivacyTab from './components/SettingsPrivacyTab';
 import SettingsHelpTab from './components/SettingsHelpTab';
+import SettingsMcpTab from './components/SettingsMcpTab';
 import { isAdminUser } from '@/lib/auth/admin';
 import AdminAffiliatePortal from '@/components/affiliate/AdminAffiliatePortal';
 
@@ -37,7 +38,7 @@ export default function SettingsPage() {
         const view = searchParams.get('view');
         if ((tab === 'admin' || view === 'admin') && isAdmin) {
             setActiveTab('admin');
-        } else if (tab && ['admin', 'general', 'security', 'modules', 'notifications', 'billing', 'affiliate', 'privacy', 'help'].includes(tab)) {
+        } else if (tab && ['admin', 'general', 'security', 'modules', 'mcp', 'notifications', 'billing', 'affiliate', 'privacy', 'help'].includes(tab)) {
             setActiveTab(tab);
         }
     }, [searchParams, isAdmin]);
@@ -178,6 +179,7 @@ export default function SettingsPage() {
         { id: 'general', label: t('settings_nav_general'), icon: User },
         { id: 'security', label: t('settings_nav_security'), icon: Lock },
         { id: 'modules', label: t('settings_nav_modules'), icon: LayoutGrid },
+        { id: 'mcp', label: locale === 'id' ? 'AI Agent / MCP' : 'AI Agent / MCP', icon: Bot },
         { id: 'notifications', label: t('settings_nav_notifications'), icon: Bell },
         { id: 'billing', label: t('settings_nav_billing'), icon: CreditCard },
         { id: 'affiliate', label: t('settings_nav_affiliate') || (locale === 'id' ? 'Program Afiliasi (60%)' : 'Affiliate Program (60%)'), icon: Sparkles },
@@ -193,6 +195,10 @@ export default function SettingsPage() {
         general: { title: t('settings_page_general_title'), subtitle: t('settings_page_general_subtitle') },
         security: { title: t('settings_page_security_title'), subtitle: t('settings_page_security_subtitle') },
         modules: { title: t('settings_page_modules_title'), subtitle: t('settings_page_modules_subtitle') },
+        mcp: {
+            title: locale === 'id' ? 'AI Agent & MCP Server' : 'AI Agent & MCP Server',
+            subtitle: locale === 'id' ? 'Kelola token akses MCP untuk menghubungkan AI agent ke 8 tab Tranvas.' : 'Manage personal MCP access tokens to connect AI agents to all 8 Tranvas tabs.',
+        },
         notifications: { title: t('settings_page_notifications_title'), subtitle: t('settings_page_notifications_subtitle') },
         billing: { title: t('settings_page_billing_title'), subtitle: t('settings_page_billing_subtitle') },
         affiliate: { title: t('settings_page_affiliate_title') || 'Program Partner & Afiliasi (60% Recurring)', subtitle: t('settings_page_affiliate_subtitle') || 'Komisi 60% recurring bulanan, link referral unik, dan manajemen penarikan saldo.' },
@@ -296,6 +302,10 @@ export default function SettingsPage() {
                             modules={modules} 
                             onToggleModule={toggleModule} 
                         />
+                    )}
+
+                    {activeTab === 'mcp' && (
+                        <SettingsMcpTab />
                     )}
 
                     {activeTab === 'notifications' && (

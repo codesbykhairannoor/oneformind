@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -20,10 +19,6 @@ import (
 )
 
 var dbMain *sql.DB
-var (
-	userCacheMutex sync.RWMutex
-	userCache      = make(map[string]int)
-)
 
 // --- GLOBAL CACHE SYSTEM ---
 type cacheEntry struct {
@@ -56,6 +51,13 @@ func (rw *responseRecorder) WriteHeader(statusCode int) {
 
 func CacheMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		route := r.URL.Query().Get("route")
+		if route == "mcp-tokens" || route == "mcp-whoami" || r.Header.Get("X-Auth-Source") == shareddb.AuthSourceMCPToken {
+			w.Header().Set("X-Cache", "BYPASS")
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		userId := r.Header.Get("X-User-Id")
 		if userId == "" {
 			next.ServeHTTP(w, r)
@@ -126,65 +128,20 @@ func CacheMiddleware(next http.Handler) http.Handler {
 
 func AuthMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Always strip client-supplied identity parameters before authentication
-		r.Header.Del("X-User-Id")
-		q := r.URL.Query()
-		q.Del("userId")
-		r.URL.RawQuery = q.Encode()
-
 		route := r.URL.Query().Get("route")
 		if route == "payment-duitku-callback" {
+			shareddb.StripClientIdentityHeaders(r)
 			next.ServeHTTP(w, r)
 			return
 		}
 
-		authHeader := r.Header.Get("Authorization")
-		parts := strings.SplitN(authHeader, " ", 2)
-		if len(parts) != 2 || parts[0] != "Bearer" || strings.TrimSpace(parts[1]) == "" {
-			http.Error(w, `{"error": "Unauthorized"}`, http.StatusUnauthorized)
+		_, status, errMsg := shareddb.AuthenticateBearerRequest(dbMain, r, route)
+		if errMsg != "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(fmt.Sprintf(`{"error": %q}`, errMsg)))
 			return
 		}
-
-		email, displayName, err := shareddb.VerifySupabaseToken(parts[1])
-		if err != nil || email == "" {
-			http.Error(w, `{"error": "Unauthorized: Invalid or expired token"}`, http.StatusUnauthorized)
-			return
-		}
-
-		if dbMain == nil {
-			http.Error(w, `{"error": "Database connection not available"}`, http.StatusServiceUnavailable)
-			return
-		}
-
-		userCacheMutex.RLock()
-		cachedID, exists := userCache[strings.ToLower(email)]
-		userCacheMutex.RUnlock()
-
-		var internalID int
-		if exists {
-			internalID = cachedID
-		} else {
-			err := dbMain.QueryRow(`SELECT id FROM "users" WHERE LOWER(email) = LOWER($1)`, email).Scan(&internalID)
-			if err == sql.ErrNoRows {
-				_ = dbMain.QueryRow(`INSERT INTO "users" (name, email, created_at, updated_at) VALUES ($1, $2, NOW(), NOW()) RETURNING id`, displayName, email).Scan(&internalID)
-			}
-			if internalID > 0 {
-				userCacheMutex.Lock()
-				userCache[strings.ToLower(email)] = internalID
-				userCacheMutex.Unlock()
-			}
-		}
-
-		if internalID <= 0 {
-			http.Error(w, `{"error": "Could not resolve user"}`, http.StatusUnauthorized)
-			return
-		}
-
-		idStr := fmt.Sprintf("%d", internalID)
-		r.Header.Set("X-User-Id", idStr)
-		q = r.URL.Query()
-		q.Set("userId", idStr)
-		r.URL.RawQuery = q.Encode()
 
 		next.ServeHTTP(w, r)
 	})
@@ -198,6 +155,9 @@ func main() {
 			log.Printf("WARNING: DB ping failed at startup: %v", err)
 		} else {
 			log.Println("DB pool ready. Server starting...")
+			if err := shareddb.EnsureMCPTables(dbMain); err != nil {
+				log.Printf("WARNING: Failed to ensure MCP tables at startup: %v", err)
+			}
 		}
 	}
 
@@ -211,8 +171,8 @@ func main() {
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"https://tranvas.com", "https://www.tranvas.com", "https://*.vercel.app", "http://localhost:3000"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
-		ExposedHeaders:   []string{"Link"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", "Mcp-Session-Id", "MCP-Protocol-Version"},
+		ExposedHeaders:   []string{"Link", "Mcp-Session-Id"},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))

@@ -1,0 +1,269 @@
+import { describe, it, expect, vi } from 'vitest';
+import { handleMcpPayload } from '@/lib/mcp/server';
+import { MCP_TOOLS, executeMcpTool, getVisibleTools, hasWriteScope } from '@/lib/mcp/tools';
+import type { McpApiCallOptions, McpApiCaller, McpAuthContext } from '@/lib/mcp/types';
+
+const readOnlyAuth: McpAuthContext = {
+  userId: 10,
+  email: 'reader@tranvas.com',
+  name: 'Reader User',
+  authSource: 'mcp-token',
+  scopes: 'read',
+  tokenId: 1,
+  bearerToken: 'trv_live_mock_read',
+};
+
+const readWriteAuth: McpAuthContext = {
+  userId: 10,
+  email: 'owner@tranvas.com',
+  name: 'Owner User',
+  authSource: 'mcp-token',
+  scopes: 'read,write',
+  tokenId: 2,
+  bearerToken: 'trv_live_mock_rw',
+};
+
+function createMockCaller(responses: Record<string, unknown> = {}) {
+  const calls: McpApiCallOptions[] = [];
+  const callApi: McpApiCaller = vi.fn(async (opts: McpApiCallOptions) => {
+    calls.push(opts);
+    const key = `${opts.method || 'GET'} ${opts.route}`;
+    if (key in responses) {
+      const val = responses[key];
+      if (val instanceof Error) throw val;
+      return val as never;
+    }
+    if (opts.route in responses) {
+      const val = responses[opts.route];
+      if (val instanceof Error) throw val;
+      return val as never;
+    }
+    return [] as never;
+  });
+  return { callApi, calls };
+}
+
+describe('Tranvas MCP Server & 8-Module Tools', () => {
+  it('covers all 8 core modules plus overview and relations', () => {
+    const modules = new Set(MCP_TOOLS.map((t) => t.module));
+    for (const required of [
+      'overview',
+      'planner',
+      'habits',
+      'finance',
+      'journal',
+      'goals',
+      'jobs',
+      'study',
+      'calendar',
+      'relations',
+    ]) {
+      expect(modules.has(required as never)).toBe(true);
+    }
+    expect(MCP_TOOLS.length).toBeGreaterThanOrEqual(40);
+  });
+
+  it('negotiates initialize handshake and capabilities', async () => {
+    const { callApi } = createMockCaller();
+    const res = await handleMcpPayload(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-03-26', clientInfo: { name: 'test-client', version: '1.0' } },
+      },
+      readWriteAuth,
+      callApi
+    );
+    expect(res).not.toBeNull();
+    expect(Array.isArray(res)).toBe(false);
+    const single = res as { result: { protocolVersion: string; serverInfo: { name: string }; capabilities: Record<string, unknown> } };
+    expect(single.result.protocolVersion).toBe('2025-03-26');
+    expect(single.result.serverInfo.name).toBe('tranvas-life-os');
+    expect(single.result.capabilities.tools).toBeDefined();
+    expect(single.result.capabilities.resources).toBeDefined();
+    expect(single.result.capabilities.prompts).toBeDefined();
+  });
+
+  it('returns null for notifications/initialized', async () => {
+    const { callApi } = createMockCaller();
+    const res = await handleMcpPayload(
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      readWriteAuth,
+      callApi
+    );
+    expect(res).toBeNull();
+  });
+
+  it('filters write tools out for read-only tokens and blocks direct write calls', async () => {
+    expect(hasWriteScope('read')).toBe(false);
+    expect(hasWriteScope('read,write')).toBe(true);
+
+    const readTools = getVisibleTools(readOnlyAuth);
+    const writeTools = getVisibleTools(readWriteAuth);
+    expect(readTools.length).toBeLessThan(writeTools.length);
+    expect(readTools.every((t) => t.annotations.readOnlyHint)).toBe(true);
+
+    const { callApi, calls } = createMockCaller();
+    const exec = await executeMcpTool(
+      'create_planner_task',
+      { title: 'Should fail', date: '2026-12-31' },
+      readOnlyAuth,
+      callApi
+    );
+    expect(exec.isError).toBe(true);
+    expect(exec.text).toContain('Insufficient scope');
+    expect(calls.length).toBe(0);
+  });
+
+  it('validates tool arguments with Zod before calling Go API', async () => {
+    const { callApi, calls } = createMockCaller();
+    const badDate = await executeMcpTool(
+      'create_planner_task',
+      { title: 'Bad date task', date: '31-12-2026' },
+      readWriteAuth,
+      callApi
+    );
+    expect(badDate.isError).toBe(true);
+    expect(badDate.text).toContain('Invalid arguments');
+    expect(calls.length).toBe(0);
+
+    const badTimeOrder = await executeMcpTool(
+      'create_planner_task',
+      { title: 'Reversed times', date: '2026-12-31', startTime: '15:00', endTime: '10:00' },
+      readWriteAuth,
+      callApi
+    );
+    expect(badTimeOrder.isError).toBe(true);
+    expect(badTimeOrder.text).toContain('startTime must be before endTime');
+    expect(calls.length).toBe(0);
+  });
+
+  it('merges existing planner-daily fields safely on partial update', async () => {
+    const { callApi, calls } = createMockCaller({
+      'GET planner-daily': {
+        notes: 'Keep my morning reflection',
+        waterGlasses: 3,
+        meals: { breakfast: 'Oats' },
+        inbox: [{ text: 'Call dentist' }],
+      },
+      'PUT planner-daily': { id: 7, success: true },
+    });
+
+    const exec = await executeMcpTool(
+      'update_planner_daily',
+      { date: '2026-12-31', waterGlasses: 6 },
+      readWriteAuth,
+      callApi
+    );
+    expect(exec.isError).toBe(false);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].method).toBe('PUT');
+    expect(calls[1].body).toEqual({
+      date: '2026-12-31',
+      notes: 'Keep my morning reflection',
+      waterGlasses: 6,
+      meals: { breakfast: 'Oats' },
+      inbox: [{ text: 'Call dentist' }],
+    });
+  });
+
+  it('normalizes YYYY-MM-DD dates to RFC3339 for calendar and journal POST', async () => {
+    const { callApi, calls } = createMockCaller({
+      'POST calendar': { id: 10 },
+      'POST journals': { id: 20 },
+    });
+
+    await executeMcpTool(
+      'create_calendar_event',
+      { title: 'Sprint Review', startDate: '2026-12-31', startTime: '14:00', endTime: '15:00' },
+      readWriteAuth,
+      callApi
+    );
+    expect(calls[0].body).toMatchObject({
+      startDate: '2026-12-31T00:00:00Z',
+      startTime: '2026-12-31T14:00:00Z',
+      endTime: '2026-12-31T15:00:00Z',
+      isAllDay: false,
+    });
+
+    await executeMcpTool(
+      'create_journal',
+      { date: '2026-12-31', title: 'Year End', content: 'Grateful for progress.' },
+      readWriteAuth,
+      callApi
+    );
+    expect(calls[1].body).toMatchObject({
+      date: '2026-12-31T00:00:00Z',
+      title: 'Year End',
+    });
+  });
+
+  it('aggregates all 8 tabs gracefully in get_workspace_overview even if one module returns 403', async () => {
+    const { callApi } = createMockCaller({
+      'planner-tasks': [{ id: 1, title: 'Ship MCP' }],
+      'planner-daily': { waterGlasses: 4 },
+      habits: [
+        {
+          id: 1,
+          name: 'Read 20 pages',
+          status: 'active',
+          monthlyTarget: 25,
+          logs: [{ date: '2026-12-31T00:00:00Z', status: 'completed' }],
+        },
+      ],
+      'finance-transactions': [
+        { amount: 5000000, type: 'income', category: 'Salary' },
+        { amount: 200000, type: 'expense', category: 'Food' },
+      ],
+      'finance-budgets': [{ id: 1, category: 'Food', limitAmount: 1000000, month: '2026-12' }],
+      'finance-savings': [{ id: 1, title: 'Emergency', targetAmount: 10000000, currentAmount: 4000000 }],
+      'finance-assets': [{ id: 1, name: 'Cash', value: 8000000 }],
+      journals: [{ id: 1, title: 'Daily note' }],
+      goals: [{ id: 1, title: 'Launch v2', status: 'active' }],
+      jobs: new Error('Forbidden: Jobs requires Architect tier'),
+      'study-courses': [{ id: 1, courseName: 'Algorithms' }],
+      calendar: { events: [{ id: 1, title: 'Demo Day' }] },
+    });
+
+    const exec = await executeMcpTool(
+      'get_workspace_overview',
+      { date: '2026-12-31', month: '2026-12' },
+      readOnlyAuth,
+      callApi
+    );
+
+    expect(exec.isError).toBe(false);
+    const data = exec.data as Record<string, Record<string, unknown>>;
+    expect(data.habits.completedToday).toBe(1);
+    expect(data.finance.netCashflow).toBe(4800000);
+    expect(data.finance.assets).toMatchObject({ totalValue: 8000000 });
+    expect(data.goals.activeCount).toBe(1);
+    expect(data.study.totalCourses).toBe(1);
+    expect(data.jobs.error).toContain('Forbidden');
+  });
+
+  it('supports resources/list, resources/read, prompts/list, prompts/get, and batch calls', async () => {
+    const { callApi } = createMockCaller({
+      goals: [{ id: 1, title: 'Active Goal', status: 'active' }],
+    });
+
+    const batch = (await handleMcpPayload(
+      [
+        { jsonrpc: '2.0', id: 1, method: 'resources/list' },
+        { jsonrpc: '2.0', id: 2, method: 'resources/read', params: { uri: 'tranvas://goals/active' } },
+        { jsonrpc: '2.0', id: 3, method: 'prompts/list' },
+        { jsonrpc: '2.0', id: 4, method: 'prompts/get', params: { name: 'daily_briefing', arguments: { date: '2026-12-31' } } },
+        { jsonrpc: '2.0', method: 'notifications/initialized' },
+      ],
+      readOnlyAuth,
+      callApi
+    )) as Array<{ id: number; result: Record<string, unknown> }>;
+
+    expect(batch).toHaveLength(4);
+    expect((batch[0].result.resources as unknown[]).length).toBeGreaterThanOrEqual(6);
+    expect((batch[1].result.contents as Array<{ text: string }>)[0].text).toContain('Active Goal');
+    expect((batch[2].result.prompts as unknown[]).length).toBeGreaterThanOrEqual(3);
+    expect((batch[3].result.messages as Array<{ content: { text: string } }>)[0].content.text).toContain('2026-12-31');
+  });
+});
