@@ -275,6 +275,69 @@ describe('Tranvas MCP Server & 8-Module Tools', () => {
     expect((data.transactions as unknown[]).length).toBe(3);
   });
 
+  it('supports universal batch_read across all modules and blocks write tools inside batch_read', async () => {
+    const { callApi } = createMockCaller({
+      goals: [{ id: 1, title: 'Goal A', status: 'active' }],
+      jobs: [{ id: 2, title: 'Engineer', status: 'applied' }],
+      'study-courses': [{ id: 3, courseName: 'Algorithms' }],
+    });
+
+    const exec = await executeMcpTool(
+      'batch_read',
+      {
+        operations: [
+          { tool: 'list_goals', arguments: {} },
+          { tool: 'list_jobs', arguments: {} },
+          { tool: 'list_study_courses', arguments: {} },
+          { tool: 'create_goal', arguments: { title: 'Blocked' } },
+          { tool: 'batch_read', arguments: { operations: [{ tool: 'list_jobs' }] } },
+        ],
+      },
+      readOnlyAuth,
+      callApi
+    );
+
+    expect(exec.isError).toBe(false);
+    const payload = exec.data as { count: number; results: Array<{ tool: string; isError: boolean }> };
+    expect(payload.count).toBe(5);
+    expect(payload.results[0].isError).toBe(false);
+    expect(payload.results[1].isError).toBe(false);
+    expect(payload.results[2].isError).toBe(false);
+    expect(payload.results[3].isError).toBe(true);
+    expect(payload.results[4].isError).toBe(true);
+  });
+
+  it('supports universal batch_write for multi-module mutations and hides it from read-only tokens', async () => {
+    expect(getVisibleTools(readOnlyAuth).some((t) => t.name === 'batch_write')).toBe(false);
+    expect(getVisibleTools(readOnlyAuth).some((t) => t.name === 'batch_read')).toBe(true);
+    expect(getVisibleTools(readWriteAuth).some((t) => t.name === 'batch_write')).toBe(true);
+
+    const { callApi, calls } = createMockCaller({
+      'POST habits': { ok: true },
+      'POST planner-tasks': { id: 9, title: 'Task 1' },
+      'POST finance-transactions': { id: 10, title: 'Lunch' },
+    });
+
+    const exec = await executeMcpTool(
+      'batch_write',
+      {
+        operations: [
+          { tool: 'log_habit', arguments: { habitId: 5, date: '2026-12-31', status: 'completed' } },
+          { tool: 'create_planner_task', arguments: { title: 'Task 1', date: '2026-12-31' } },
+          {
+            tool: 'create_finance_transaction',
+            arguments: { title: 'Lunch', amount: 25000, type: 'expense', category: 'Food' },
+          },
+        ],
+      },
+      readWriteAuth,
+      callApi
+    );
+
+    expect(exec.isError).toBe(false);
+    expect(calls).toHaveLength(3);
+  });
+
   it('supports resources/list, resources/read, prompts/list, prompts/get, and batch calls', async () => {
     const { callApi } = createMockCaller({
       goals: [{ id: 1, title: 'Active Goal', status: 'active' }],

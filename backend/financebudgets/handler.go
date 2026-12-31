@@ -80,9 +80,14 @@ func handleGetBudgets(w http.ResponseWriter, r *http.Request, userID int) {
 			  
 	args := []interface{}{userID}
 	
-	if monthStr != "" {
-		query += ` AND month = $2`
-		args = append(args, monthStr)
+	if monthStr != "" && monthStr != "all" {
+		if len(monthStr) == 4 {
+			query += ` AND month LIKE $2`
+			args = append(args, monthStr+"-%")
+		} else {
+			query += ` AND month = $2`
+			args = append(args, monthStr)
+		}
 	}
 	
 	query += ` ORDER BY id DESC`

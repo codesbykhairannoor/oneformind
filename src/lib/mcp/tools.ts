@@ -127,24 +127,25 @@ export const MCP_TOOLS: McpToolDef[] = [
     name: 'get_workspace_overview',
     title: 'Get Workspace Overview',
     description:
-      'Fetch a unified snapshot across all 8 Tranvas tabs (Planner, Habits, Finance, Journal, Goals, Jobs, Study, Calendar) in ONE single call. Prefer this over calling individual module list_* tools separately.',
+      'Fetch a unified snapshot across all 8 Tranvas tabs (Planner, Habits, Finance, Journal, Goals, Jobs, Study, Calendar) in ONE single call. Supports month="YYYY-MM", full year "YYYY", or "all". Always prefer this over calling multiple list_* tools separately.',
     module: 'overview',
     readOnly: true,
     inputSchema: {
       type: 'object',
       properties: {
         date: { type: 'string', description: 'Target date in YYYY-MM-DD (defaults to today UTC).' },
-        month: { type: 'string', description: 'Target month in YYYY-MM (defaults to date month).' },
+        month: { type: 'string', description: 'Target period: YYYY-MM, full year YYYY, or "all" (defaults to date month).' },
       },
       additionalProperties: false,
     },
     schema: z.object({
       date: DateStr.optional(),
-      month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+      month: MonthOrYearOrAll.optional(),
     }),
     handler: async (input, _ctx, callApi) => {
       const date = input.date || todayIsoDate();
       const month = input.month || date.slice(0, 7);
+      const plannerQuery = input.month ? { month } : { date };
 
       const [
         plannerTasksRes,
@@ -160,7 +161,7 @@ export const MCP_TOOLS: McpToolDef[] = [
         coursesRes,
         calendarRes,
       ] = await Promise.allSettled([
-        callApi<unknown[]>({ route: 'planner-tasks', query: { date } }),
+        callApi<unknown[]>({ route: 'planner-tasks', query: plannerQuery }),
         callApi<Record<string, unknown>>({ route: 'planner-daily', query: { date } }),
         callApi<Array<{ id: number; name: string; status: string; monthlyTarget: number; logs?: Array<{ date: string; status: string }> }>>({
           route: 'habits',
@@ -352,7 +353,8 @@ export const MCP_TOOLS: McpToolDef[] = [
   defineTool({
     name: 'list_planner_tasks',
     title: 'List Planner Tasks',
-    description: 'List Daily Planner tasks filtered by date (YYYY-MM-DD) or month (YYYY-MM / YYYY / all).',
+    description:
+      'List Daily Planner tasks in ONE call filtered by date (YYYY-MM-DD) or period (YYYY-MM, YYYY, or "all"). For multi-day or multi-month overviews, pass month="YYYY" or "all" — NEVER loop day-by-day or month-by-month.',
     module: 'planner',
     readOnly: true,
     inputSchema: {
@@ -522,7 +524,8 @@ export const MCP_TOOLS: McpToolDef[] = [
   defineTool({
     name: 'list_habits',
     title: 'List Habits',
-    description: 'List habits and their completion logs for a given period (YYYY-MM, YYYY, or all).',
+    description:
+      'List habits and all completion logs in ONE call for a period (YYYY-MM, full year YYYY, or "all"). Pass period="YYYY" or "all" (and archived="all") instead of looping month-by-month.',
     module: 'habits',
     readOnly: true,
     inputSchema: {
@@ -667,18 +670,19 @@ export const MCP_TOOLS: McpToolDef[] = [
   defineTool({
     name: 'get_finance_summary',
     title: 'Get Finance Summary',
-    description: 'Compute monthly income, expenses, net cashflow, budget utilization, savings progress, and total assets.',
+    description:
+      'Compute income, expenses, net cashflow, budget utilization, savings progress, and total assets in ONE call for a month (YYYY-MM), full year (YYYY), or "all".',
     module: 'finance',
     readOnly: true,
     inputSchema: {
       type: 'object',
       properties: {
-        month: { type: 'string', description: 'YYYY-MM (defaults to current month).' },
+        month: { type: 'string', description: 'YYYY-MM, full year YYYY, or "all" (defaults to current month).' },
       },
       additionalProperties: false,
     },
     schema: z.object({
-      month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+      month: MonthOrYearOrAll.optional(),
     }),
     handler: async (input, _ctx, callApi) => {
       const month = input.month || currentMonthStr();
@@ -811,15 +815,16 @@ export const MCP_TOOLS: McpToolDef[] = [
   defineTool({
     name: 'list_finance_budgets',
     title: 'List Finance Budgets',
-    description: 'List monthly category budgets.',
+    description:
+      'List category budgets in ONE call for a month (YYYY-MM), full year (YYYY), or "all". NEVER loop month-by-month.',
     module: 'finance',
     readOnly: true,
     inputSchema: {
       type: 'object',
-      properties: { month: { type: 'string', description: 'YYYY-MM' } },
+      properties: { month: { type: 'string', description: 'YYYY-MM, full year YYYY, or "all"' } },
       additionalProperties: false,
     },
-    schema: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }),
+    schema: z.object({ month: MonthOrYearOrAll.optional() }),
     handler: async (input, _ctx, callApi) =>
       callApi({ route: 'finance-budgets', query: { month: input.month || currentMonthStr() } }),
   }),
@@ -1112,7 +1117,8 @@ export const MCP_TOOLS: McpToolDef[] = [
   defineTool({
     name: 'list_goals',
     title: 'List Goals',
-    description: 'List all goals with nested milestones. Optionally filter by status.',
+    description:
+      'List ALL goals with nested milestones in ONE single call (omit status to get active, completed, paused, failed, and cancelled together). Never call once per status.',
     module: 'goals',
     readOnly: true,
     inputSchema: {
@@ -1499,7 +1505,8 @@ export const MCP_TOOLS: McpToolDef[] = [
   defineTool({
     name: 'get_calendar_month',
     title: 'Get Unified Calendar',
-    description: 'Get unified calendar data (events, journals, plannerTasks, financeTransactions, habitLogs) for YYYY-MM, YYYY, or all.',
+    description:
+      'Get unified calendar data (events, journals, plannerTasks, financeTransactions, habitLogs) in ONE call for YYYY-MM, full year YYYY, or "all". Pass YYYY or "all" instead of looping month-by-month.',
     module: 'calendar',
     readOnly: true,
     inputSchema: {
@@ -1599,6 +1606,124 @@ export const MCP_TOOLS: McpToolDef[] = [
     handler: async (input, _ctx, callApi) => {
       const { id, ...body } = input;
       return callApi({ route: 'calendar', method: 'PUT', query: { id }, body });
+    },
+  }),
+
+  // --------------------------------------------------------------------------
+  // 9. ANTI-LOOP BATCH TOOLS (ALL 8 MODULES IN ONE CALL)
+  // --------------------------------------------------------------------------
+  defineTool({
+    name: 'batch_read',
+    title: 'Batch Read Multiple Tools',
+    description:
+      'Execute up to 15 read-only Tranvas MCP tools across ANY of the 8 modules in ONE single call to avoid asking user permission multiple times. Only read-only tools are allowed.',
+    module: 'overview',
+    readOnly: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        operations: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 15,
+          items: {
+            type: 'object',
+            properties: {
+              tool: { type: 'string', description: 'Read-only MCP tool name (e.g. list_goals, list_jobs, get_finance_yearly).' },
+              arguments: { type: 'object', description: 'Arguments object for that tool.' },
+            },
+            required: ['tool'],
+          },
+        },
+      },
+      required: ['operations'],
+      additionalProperties: false,
+    },
+    schema: z.object({
+      operations: z
+        .array(
+          z.object({
+            tool: z.string().min(1).max(80),
+            arguments: z.record(z.string(), z.unknown()).optional(),
+          })
+        )
+        .min(1)
+        .max(15),
+    }),
+    handler: async (input, ctx, callApi) => {
+      const results = await Promise.all(
+        input.operations.map(async (op) => {
+          if (op.tool === 'batch_read' || op.tool === 'batch_write') {
+            return { tool: op.tool, isError: true, data: { error: 'Nested batch calls are not allowed' } };
+          }
+          const def = TOOL_MAP.get(op.tool);
+          if (!def) {
+            return { tool: op.tool, isError: true, data: { error: `Unknown tool: ${op.tool}` } };
+          }
+          if (!def.readOnly) {
+            return {
+              tool: op.tool,
+              isError: true,
+              data: { error: `Tool '${op.tool}' is a write tool; use batch_write instead` },
+            };
+          }
+          const res = await executeMcpTool(op.tool, op.arguments ?? {}, ctx, callApi);
+          return { tool: op.tool, isError: res.isError, data: res.data };
+        })
+      );
+      return { count: results.length, results };
+    },
+  }),
+
+  defineTool({
+    name: 'batch_write',
+    title: 'Batch Write Multiple Actions',
+    description:
+      'Execute up to 20 read or write Tranvas MCP operations across ANY of the 8 modules in ONE single call (e.g. check in multiple habits, create multiple planner tasks, or log multiple transactions together without repeated confirmation popups).',
+    module: 'overview',
+    readOnly: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        operations: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 20,
+          items: {
+            type: 'object',
+            properties: {
+              tool: { type: 'string', description: 'MCP tool name (e.g. log_habit, create_planner_task, create_finance_transaction).' },
+              arguments: { type: 'object', description: 'Arguments object for that tool.' },
+            },
+            required: ['tool'],
+          },
+        },
+      },
+      required: ['operations'],
+      additionalProperties: false,
+    },
+    schema: z.object({
+      operations: z
+        .array(
+          z.object({
+            tool: z.string().min(1).max(80),
+            arguments: z.record(z.string(), z.unknown()).optional(),
+          })
+        )
+        .min(1)
+        .max(20),
+    }),
+    handler: async (input, ctx, callApi) => {
+      const results: Array<{ tool: string; isError: boolean; data: unknown }> = [];
+      for (const op of input.operations) {
+        if (op.tool === 'batch_read' || op.tool === 'batch_write') {
+          results.push({ tool: op.tool, isError: true, data: { error: 'Nested batch calls are not allowed' } });
+          continue;
+        }
+        const res = await executeMcpTool(op.tool, op.arguments ?? {}, ctx, callApi);
+        results.push({ tool: op.tool, isError: res.isError, data: res.data });
+      }
+      return { count: results.length, results };
     },
   }),
 ];

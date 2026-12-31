@@ -68,7 +68,7 @@ export async function handleSingleJsonRpc(
             prompts: { listChanged: false },
           },
           serverInfo: MCP_SERVER_INFO,
-          instructions: `Connected to Tranvas Life OS as ${auth.email || `user #${auth.userId}`} (scopes: ${auth.scopes}${canWrite ? ', read & write enabled' : ', read-only'}). IMPORTANT to minimize confirmation prompts: NEVER call list_finance_transactions or list_journals in a loop month-by-month; pass month="YYYY" (e.g. "2026") or month="all" in ONE single call. Use get_workspace_overview for cross-module briefings across all 8 tabs, and get_finance_yearly for full-year finance stats plus category breakdown in ONE call.`,
+          instructions: `Connected to Tranvas Life OS as ${auth.email || `user #${auth.userId}`} (scopes: ${auth.scopes}${canWrite ? ', read & write enabled' : ', read-only'}). CRITICAL ANTI-LOOP POLICY: Minimize tool calls to avoid repeated confirmation prompts across ALL 8 modules. (1) NEVER loop day-by-day, month-by-month, or item-by-item: pass month/period="YYYY" or "all" in ONE call for Planner, Habits, Finance, Budgets, Journal, and Calendar. (2) Use get_workspace_overview (supports month="YYYY-MM", "YYYY", or "all") for cross-module snapshots in ONE call. (3) Whenever you need 2+ different read tools at once, wrap them into a SINGLE batch_read call. (4) Whenever you need 2+ creates/updates/habit check-ins at once, wrap them into a SINGLE batch_write call.`,
         });
       }
 

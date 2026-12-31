@@ -123,7 +123,7 @@ curl -X POST "https://tranvas.com/api/mcp" \
 
 ## 4. Available Capabilities
 
-- **Cross-Module:** `get_workspace_overview`, `get_user_profile`, `list_relations`, `create_relation`
+- **Cross-Module & Anti-Loop Batching:** `get_workspace_overview`, `batch_read`, `batch_write`, `get_user_profile`, `list_relations`, `create_relation`
 - **Planner:** `list_planner_tasks`, `create_planner_task`, `update_planner_task`, `get_planner_daily`, `update_planner_daily`
 - **Habits:** `list_habits`, `create_habit`, `update_habit`, `log_habit`
 - **Finance:** `get_finance_summary`, `list_finance_transactions`, `create_finance_transaction`, `update_finance_transaction`, `list_finance_budgets`, `upsert_finance_budget`, `list_finance_savings`, `upsert_finance_saving`, `list_finance_assets`, `list_finance_categories`, `get_finance_yearly`
